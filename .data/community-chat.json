@@ -1,0 +1,45 @@
+{
+  "chats": [
+    {
+      "id": "gideon-global-tasks-jobs",
+      "name": "Gideon Global Tasks - Jobs",
+      "isGroup": true,
+      "isPinned": true,
+      "isPublicGroup": true,
+      "participantUids": [
+        "system"
+      ],
+      "participantMeta": {},
+      "createdBy": "system",
+      "lastMessage": "Welcome to Gideon Global Tasks - Jobs! Discuss tasks, tips & opportunities.",
+      "lastMessageType": "system",
+      "lastMessageAt": "2026-12-05T19:58:41.513Z",
+      "lastMessageMs": 1796500721513,
+      "lastSenderUid": "system",
+      "lastSenderName": "Gideon Global Tasks",
+      "createdAt": "2026-12-05T19:58:41.513Z",
+      "updatedAt": "2026-12-05T19:58:41.513Z"
+    }
+  ],
+  "messages": [],
+  "profiles": [
+    {
+      "uid": "cust_a2c51d1a5b5d2f5678e5",
+      "displayName": "Verify Member",
+      "countryCode": "KE",
+      "role": "customer",
+      "isOnline": true,
+      "lastSeenAt": "2026-12-05T20:18:16.981Z",
+      "updatedAt": "2026-12-05T20:18:16.981Z"
+    },
+    {
+      "uid": "cust_ceaf5024ac3deaab3814",
+      "displayName": "Verify Member",
+      "countryCode": "KE",
+      "role": "customer",
+      "isOnline": true,
+      "lastSeenAt": "2026-12-05T20:19:42.035Z",
+      "updatedAt": "2026-12-05T20:19:42.035Z"
+    }
+  ]
+}

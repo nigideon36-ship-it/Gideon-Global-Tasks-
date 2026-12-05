@@ -9,7 +9,7 @@ export type TransactionKind =
   | 'referral_commission'
   | 'investment_deposit'
   | 'auction_sale'
-  | 'ppv_payout';
+  | 'brand_commission';
 
 export interface PlatformTransaction {
   id: string;

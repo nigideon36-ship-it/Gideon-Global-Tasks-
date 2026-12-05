@@ -27,5 +27,53 @@
     "lastLoginAt": "2026-11-16T14:27:58.780Z",
     "createdAt": "2026-11-16T14:27:58.780Z",
     "updatedAt": "2026-11-16T14:27:58.780Z"
+  },
+  {
+    "uid": "cust_a2c51d1a5b5d2f5678e5",
+    "phone": "+254763453747",
+    "phoneLocked": true,
+    "countryCode": "KE",
+    "email": "verify_1796501896640@example.com",
+    "displayName": "Verify Member",
+    "city": "Nairobi",
+    "withdrawalDetails": {
+      "method": "PayPal",
+      "accountDetails": "verify_1796501896640@example.com",
+      "accountHolderName": "Verify Member",
+      "locked": true,
+      "lockedAt": "2026-12-05T20:18:16.893Z"
+    },
+    "passwordHash": "7b848548a7c9a0aa64765c5843490ef8:ed8f064faeb9787d964f9d43812ad0221abb95c2e50f72a7c326eb99f06818c9a163acf8c5d7231d2227f3510f21652634486e3e57163cc7002bd2457ff8d122",
+    "twoFactorEnabled": false,
+    "twoFactorMethod": "none",
+    "phoneVerified": true,
+    "loginCount": 1,
+    "lastLoginAt": "2026-12-05T20:18:16.893Z",
+    "createdAt": "2026-12-05T20:18:16.893Z",
+    "updatedAt": "2026-12-05T20:18:16.893Z"
+  },
+  {
+    "uid": "cust_ceaf5024ac3deaab3814",
+    "phone": "+254740120740",
+    "phoneLocked": true,
+    "countryCode": "KE",
+    "email": "verify_1796501981757@example.com",
+    "displayName": "Verify Member",
+    "city": "Nairobi",
+    "withdrawalDetails": {
+      "method": "PayPal",
+      "accountDetails": "verify_1796501981757@example.com",
+      "accountHolderName": "Verify Member",
+      "locked": true,
+      "lockedAt": "2026-12-05T20:19:41.953Z"
+    },
+    "passwordHash": "3800b6a03ab639d971138e8bcd8f3f0a:f41c3aaa58f972d9a3e561a542f4697579a962ec29f9eac4009c38765d13c03c3bf921aa792622ddcca7ba33ef8cc2fbc126b69b2c0121874b3d41284a1ab514",
+    "twoFactorEnabled": false,
+    "twoFactorMethod": "none",
+    "phoneVerified": true,
+    "loginCount": 1,
+    "lastLoginAt": "2026-12-05T20:19:41.953Z",
+    "createdAt": "2026-12-05T20:19:41.953Z",
+    "updatedAt": "2026-12-05T20:19:41.953Z"
   }
 ]

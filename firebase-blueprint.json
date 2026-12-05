@@ -33,7 +33,7 @@
     },
     "Withdrawal": {
       "title": "Withdrawal",
-      "description": "Customer PayPal-only payout withdrawal request (minimum 150 shillings / 1.1538 USD with Front & Back ID KYC approved)",
+      "description": "Customer PayPal-only payout withdrawal request (minimum 500 shillings / 3.8462 USD)",
       "type": "object",
       "properties": {
         "userUid": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -48,7 +48,7 @@
     },
     "WithdrawalRecord": {
       "title": "WithdrawalRecord",
-      "description": "Backend-mirrored PayPal withdrawal record (minimum 150 shillings / 1.1538 USD)",
+      "description": "Backend-mirrored PayPal withdrawal record (minimum 500 shillings / 3.8462 USD)",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 64 },
@@ -68,29 +68,6 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "userUid", "countryCode", "amountUsd", "method", "accountDetails", "status", "createdAt", "updatedAt"]
-    },
-    "KycVerification": {
-      "title": "KycVerification",
-      "description": "Strict withdrawal KYC verification metadata requiring both Front & Back National ID photos per country",
-      "type": "object",
-      "properties": {
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "countryCode": { "type": "string", "maxLength": 4 },
-        "idDocumentName": { "type": "string", "maxLength": 120 },
-        "fullNameOnId": { "type": "string", "maxLength": 120 },
-        "idNumber": { "type": "string", "maxLength": 64 },
-        "frontImageUploaded": { "type": "boolean" },
-        "backImageUploaded": { "type": "boolean" },
-        "frontImageSha256": { "type": "string", "maxLength": 128 },
-        "backImageSha256": { "type": "string", "maxLength": 128 },
-        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
-        "rejectionReason": { "type": "string", "maxLength": 300 },
-        "reviewedBy": { "type": "string", "maxLength": 200 },
-        "reviewedAt": { "type": "string", "maxLength": 64 },
-        "submittedAt": { "type": "string", "maxLength": 64 },
-        "updatedAt": { "type": "string", "maxLength": 64 }
-      },
-      "required": ["uid", "countryCode", "idDocumentName", "fullNameOnId", "idNumber", "frontImageUploaded", "backImageUploaded", "frontImageSha256", "backImageSha256", "status", "submittedAt", "updatedAt"]
     },
     "MarketplaceTask": {
       "title": "MarketplaceTask",
@@ -250,47 +227,11 @@
         "status": { "type": "string", "enum": ["Live", "Sold", "Ended", "Cancelled", "Suspended"] },
         "featured": { "type": "boolean" },
         "deliveryTerms": { "type": "string", "maxLength": 240 },
-        "escrowDepositPct": { "type": "number" },
-        "escrowDepositKes": { "type": "number" },
-        "escrowDepositUsd": { "type": "number" },
-        "sellerDepositPaypalRef": { "type": "string", "maxLength": 120 },
-        "escrowStatus": { "type": "string", "enum": ["Held in Escrow", "Released to Seller", "Compensated Buyer", "Compensated Seller", "Disputed"] },
-        "escrowResolutionNote": { "type": "string", "maxLength": 300 },
-        "bidderDeposits": { "type": "object" },
         "endsAt": { "type": "string", "maxLength": 64 },
         "createdAt": { "type": "string", "maxLength": 64 },
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "sellerUid", "sellerName", "sellerCountryCode", "title", "description", "category", "condition", "location", "imageUrls", "startingBidKes", "currentBidKes", "bidCount", "bids", "status", "escrowDepositPct", "escrowDepositKes", "sellerDepositPaypalRef", "escrowStatus", "bidderDeposits", "endsAt", "createdAt", "updatedAt"]
-    },
-    "PpvStatusPost": {
-      "title": "PpvStatusPost",
-      "description": "Free user-uploaded photo or video status paying 5 shillings per unique registered view inside the platform and settled automatically after 24 hours",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "maxLength": 64 },
-        "authorUid": { "type": "string", "maxLength": 128 },
-        "authorName": { "type": "string", "maxLength": 80 },
-        "countryCode": { "type": "string", "maxLength": 4 },
-        "city": { "type": "string", "maxLength": 60 },
-        "mediaType": { "type": "string", "enum": ["photo", "video"] },
-        "category": { "type": "string", "enum": ["Funny Video", "Funny Photo", "My Photo", "My Video"] },
-        "caption": { "type": "string", "maxLength": 280 },
-        "mediaUrl": { "type": "string", "maxLength": 300 },
-        "mimeType": { "type": "string", "maxLength": 64 },
-        "ratePerViewKes": { "type": "number" },
-        "viewsCount": { "type": "number" },
-        "viewedByUids": { "type": "array", "maxItems": 5000 },
-        "pendingEarningsKes": { "type": "number" },
-        "paidOutKes": { "type": "number" },
-        "paidOut": { "type": "boolean" },
-        "status": { "type": "string", "enum": ["Active (24h Live)", "Settled & Paid"] },
-        "payoutTransactionId": { "type": "string", "maxLength": 80 },
-        "createdAt": { "type": "string", "maxLength": 64 },
-        "expiresAt": { "type": "string", "maxLength": 64 },
-        "paidOutAt": { "type": "string", "maxLength": 64 }
-      },
-      "required": ["id", "authorUid", "authorName", "countryCode", "mediaType", "category", "caption", "mediaUrl", "ratePerViewKes", "viewsCount", "viewedByUids", "pendingEarningsKes", "paidOutKes", "paidOut", "status", "createdAt", "expiresAt"]
+      "required": ["id", "sellerUid", "sellerName", "sellerCountryCode", "title", "description", "category", "condition", "location", "imageUrls", "startingBidKes", "currentBidKes", "bidCount", "bids", "status", "endsAt", "createdAt", "updatedAt"]
     },
     "TaskAlertSubscription": {
       "title": "TaskAlertSubscription",
@@ -310,6 +251,136 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "userUid", "email", "categories", "minRewardKes", "frequency", "active", "matchCount", "createdAt", "updatedAt"]
+    },
+    "BrandCampaign": {
+      "title": "BrandCampaign",
+      "description": "Global brand sponsorship campaign open worldwide with 15% PayPal commission routed directly to Platform Owner upon payment approval",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "brandUid": { "type": "string", "maxLength": 128 },
+        "brandName": { "type": "string", "maxLength": 100 },
+        "brandWebsite": { "type": "string", "maxLength": 260 },
+        "brandContactEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "brandPayPalEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "industry": { "type": "string", "maxLength": 80 },
+        "regionScope": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "maxLength": 140 },
+        "brief": { "type": "string", "maxLength": 2500 },
+        "deliverables": { "type": "string", "maxLength": 800 },
+        "platforms": { "type": "array", "maxItems": 7 },
+        "hashtags": { "type": "string", "maxLength": 200 },
+        "creatorPayoutUsd": { "type": "number" },
+        "platformFeePercent": { "type": "number" },
+        "ownerCommissionPerApprovalUsd": { "type": "number" },
+        "ownerPayPalEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "maxCreators": { "type": "number" },
+        "approvedCount": { "type": "number" },
+        "paidCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Active", "Paused", "Completed"] },
+        "manageAccessTokenHash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "brandName", "brandWebsite", "brandContactEmail", "brandPayPalEmail", "industry", "regionScope", "title", "brief", "deliverables", "platforms", "creatorPayoutUsd", "platformFeePercent", "ownerCommissionPerApprovalUsd", "ownerPayPalEmail", "maxCreators", "approvedCount", "paidCount", "status", "manageAccessTokenHash", "createdAt", "updatedAt"]
+    },
+    "BrandCampaignApplication": {
+      "title": "BrandCampaignApplication",
+      "description": "Creator sponsorship application, deliverable link proof, and 15% PayPal commission settlement record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "campaignId": { "type": "string", "maxLength": 64 },
+        "creatorUid": { "type": "string", "maxLength": 128 },
+        "creatorName": { "type": "string", "maxLength": 90 },
+        "creatorEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "creatorCountryCode": { "type": "string", "maxLength": 4 },
+        "creatorPayPalEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "socialPlatform": { "type": "string", "maxLength": 32 },
+        "socialHandle": { "type": "string", "maxLength": 80 },
+        "profileUrl": { "type": "string", "maxLength": 260 },
+        "followersCount": { "type": "number" },
+        "pitch": { "type": "string", "maxLength": 1000 },
+        "deliverableUrl": { "type": "string", "maxLength": 320 },
+        "deliverableNote": { "type": "string", "maxLength": 600 },
+        "deliverableSubmittedAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["Applied", "Accepted", "Deliverable Submitted", "Payment Approved (15% Fee Pending)", "Paid & Commission Settled", "Rejected"] },
+        "creatorPayoutUsd": { "type": "number" },
+        "ownerCommissionUsd": { "type": "number" },
+        "ownerPayPalEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "commissionStatus": { "type": "string", "enum": ["Unpaid", "Order Created", "Paid to nigideon36@gmail.com"] },
+        "commissionOrderId": { "type": "string", "maxLength": 120 },
+        "commissionApproveUrl": { "type": "string", "maxLength": 400 },
+        "commissionPayPalMeUrl": { "type": "string", "maxLength": 300 },
+        "commissionPaypalTxnId": { "type": "string", "maxLength": 80 },
+        "commissionPaidAt": { "type": "string", "maxLength": 64 },
+        "brandApprovedPaymentAt": { "type": "string", "maxLength": 64 },
+        "brandNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "campaignId", "creatorUid", "creatorName", "creatorEmail", "creatorCountryCode", "creatorPayPalEmail", "socialPlatform", "socialHandle", "profileUrl", "followersCount", "pitch", "status", "creatorPayoutUsd", "ownerCommissionUsd", "ownerPayPalEmail", "commissionStatus", "createdAt", "updatedAt"]
+    },
+    "ChatProfile": {
+      "title": "ChatProfile",
+      "description": "Public non-PII creator directory profile and online presence status for /chat",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "countryCode": { "type": "string", "maxLength": 4 },
+        "role": { "type": "string", "enum": ["customer", "owner"] },
+        "isOnline": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "displayName", "role", "isOnline", "lastSeenAt", "updatedAt"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "Real-time WhatsApp-style direct conversation or group room (including pinned Gideon Global Tasks - Jobs group)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "isGroup": { "type": "boolean" },
+        "isPinned": { "type": "boolean" },
+        "isPublicGroup": { "type": "boolean" },
+        "participantUids": { "type": "array", "maxItems": 50 },
+        "participantMeta": { "type": "object" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "lastMessage": { "type": "string", "maxLength": 500 },
+        "lastMessageType": { "type": "string", "enum": ["text", "voice", "system"] },
+        "lastMessageAt": { "type": "string", "maxLength": 64 },
+        "lastMessageMs": { "type": "number" },
+        "lastSenderUid": { "type": "string", "maxLength": 128 },
+        "lastSenderName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "isGroup", "isPinned", "isPublicGroup", "participantUids", "createdBy", "lastMessage", "lastMessageType", "lastMessageAt", "lastMessageMs", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Real-time text or voice note message belonging to a chat room",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "chatId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "senderPhotoUrl": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["text", "voice"] },
+        "text": { "type": "string", "maxLength": 2000 },
+        "audioUrl": { "type": "string", "maxLength": 500 },
+        "audioDurationSec": { "type": "number" },
+        "isPublicChat": { "type": "boolean" },
+        "chatParticipantUids": { "type": "array", "maxItems": 50 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["id", "chatId", "senderUid", "senderName", "type", "text", "isPublicChat", "chatParticipantUids", "createdAt", "createdAtMs"]
     }
   },
   "firestore": {
@@ -323,19 +394,15 @@
     },
     "/withdrawals/{withdrawalId}": {
       "schema": "Withdrawal",
-      "description": "Customer PayPal withdrawal requests (minimum 150 shillings / 1.1538 USD)"
+      "description": "Customer PayPal withdrawal requests (minimum 500 shillings / 3.8462 USD)"
     },
     "/withdrawals_store/{withdrawalId}": {
       "schema": "WithdrawalRecord",
-      "description": "Mirror PayPal withdrawal requests processed via API (minimum 150 shillings)"
-    },
-    "/kyc_verifications/{userId}": {
-      "schema": "KycVerification",
-      "description": "National ID Front & Back KYC verification records isolated to user and Platform Owner"
+      "description": "Mirror PayPal withdrawal requests processed via API (minimum 500 shillings)"
     },
     "/tasks/{taskId}": {
       "schema": "MarketplaceTask",
-      "description": "Owner-managed marketplace tasks (1 daily 08:00 AM EAT drop, merchant-defined rewards)"
+      "description": "Owner-managed marketplace tasks (all tasks free & unlocked 24/7, merchant-defined rewards)"
     },
     "/platform_settings/{settingId}": {
       "schema": "PlatformSetting",
@@ -359,15 +426,31 @@
     },
     "/auctions/{auctionId}": {
       "schema": "Auction",
-      "description": "Customer-uploaded products and live auctions with mandatory 50% PayPal security escrow deposit"
-    },
-    "/ppv_posts/{postId}": {
-      "schema": "PpvStatusPost",
-      "description": "Free Pay-Per-View 24h status uploads earning 5 shillings per registered customer view inside platform"
+      "description": "Customer-uploaded products and direct live auctions"
     },
     "/task_alert_subscriptions/{subscriptionId}": {
       "schema": "TaskAlertSubscription",
       "description": "Private task email alert subscriptions scoped by user UID"
+    },
+    "/brand_campaigns/{campaignId}": {
+      "schema": "BrandCampaign",
+      "description": "Global brand sponsorship campaigns with private brand billing contacts and management key hashes"
+    },
+    "/brand_campaigns/{campaignId}/applications/{applicationId}": {
+      "schema": "BrandCampaignApplication",
+      "description": "Creator sponsorship applications and 15% PayPal commission settlements"
+    },
+    "/chat_profiles/{profileId}": {
+      "schema": "ChatProfile",
+      "description": "Non-PII creator directory and online status for /chat"
+    },
+    "/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Real-time WhatsApp-style DM and group chat rooms"
+    },
+    "/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Real-time text and voice note messages in chats"
     }
   }
 }

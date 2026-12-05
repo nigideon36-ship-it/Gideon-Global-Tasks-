@@ -58,9 +58,9 @@ export const PrivacyPolicyView: React.FC = () => {
           At Gideon Global Tasks, we collect personal information when you create an account, authenticate via Google Single Sign-On (OAuth), complete micro tasks, fill out market research surveys, submit data annotations, or request monetary withdrawals.
         </p>
         <ul className="list-disc pl-5 text-xs md:text-sm text-slate-600 space-y-1.5">
-          <li><strong>Identity &amp; KYC Verification Information:</strong> Your display name, verified mobile number or email address, Firebase account identifier (UID), and mandatory National ID KYC images (both front and back sides of your country&apos;s ID document) plus ID number used solely to verify unique human identity prior to PayPal withdrawals.</li>
-          <li><strong>Financial &amp; PayPal Payout Information:</strong> Your verified PayPal email address, PayPal Checkout Order/Transaction IDs, 50% auction security escrow records, and withdrawal requests. We never store raw credit card numbers; all checkout transactions operate exclusively through PayPal.</li>
-          <li><strong>Marketplace &amp; Status Media Records:</strong> Completed task answers, receipt transcriptions, auction listings and bids, and uploaded Pay-Per-View status photos or videos with unique viewer counts for 24-hour wallet payout verification.</li>
+          <li><strong>Account Identification Information:</strong> Your display name, verified mobile number or email address, and Firebase account identifier (UID) used to keep each contributor account authentic prior to PayPal withdrawals.</li>
+          <li><strong>Financial &amp; PayPal Payout Information:</strong> Your verified PayPal email address, PayPal Checkout Order/Transaction IDs, brand sponsorship commission records, and withdrawal requests. We never store raw credit card numbers; all checkout transactions operate exclusively through PayPal.</li>
+          <li><strong>Marketplace &amp; Listing Records:</strong> Completed task answers, receipt transcriptions, auction listings and bids, and global brand campaign applications submitted on the platform.</li>
           <li><strong>Log &amp; Security Data:</strong> IP region checks, browser session metadata, and two-factor authentication flags used to prevent automated spam and protect user accounts.</li>
         </ul>
       </section>
@@ -135,7 +135,7 @@ export const PrivacyPolicyView: React.FC = () => {
         </p>
         <ul className="list-disc pl-5 text-xs md:text-sm text-slate-600 space-y-1.5">
           <li><strong>HTTPS / TLS Transport Security:</strong> All traffic between your device, our application server, and authentication providers travels over encrypted HTTPS.</li>
-          <li><strong>Managed Cloud Database Rules:</strong> Account profiles, task histories, auction items, and Pay-Per-View status posts are stored in Google Cloud Firestore with strict server-verified rules so members can only access authorized records.</li>
+          <li><strong>Managed Cloud Database Rules:</strong> Account profiles, task histories, auction items, and brand sponsorship applications are stored in Google Cloud Firestore with strict server-verified rules so members can only access authorized records.</li>
           <li><strong>Two-Factor Account Verification:</strong> Contributors may enable 2FA verification to protect stored withdrawal numbers and balances.</li>
         </ul>
       </section>
@@ -172,7 +172,7 @@ export const PrivacyPolicyView: React.FC = () => {
       <section className="space-y-3">
         <h2 className="text-xl font-bold text-slate-900">7. Children&apos;s Online Privacy Protection (COPPA)</h2>
         <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-          Gideon Global Tasks does not knowingly collect or solicit personal information from individuals under 18 years of age. Our services, KYC identity verification, auction escrow participation, and PayPal cash-outs are strictly restricted to adults who are legally capable of entering into binding contracts. If we become aware that a child under 18 has registered an account, we will immediately terminate the account and purge their data from our servers.
+          Gideon Global Tasks does not knowingly collect or solicit personal information from individuals under 18 years of age. Our services, auction participation, brand campaign collaborations, and PayPal cash-outs are strictly restricted to adults who are legally capable of entering into binding contracts. If we become aware that a child under 18 has registered an account, we will immediately terminate the account and purge their data from our servers.
         </p>
       </section>
 
@@ -184,7 +184,7 @@ export const PrivacyPolicyView: React.FC = () => {
         </p>
         <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2 text-xs">
           <p className="font-bold text-slate-900">Gideon Global Tasks Privacy & Legal Office</p>
-          <p className="text-slate-600">Email: <a href="mailto:nigideon36@gmail.com" className="text-brand-600 font-semibold underline">nigideon36@gmail.com</a></p>
+          <p className="text-slate-600">DPO Channel: Private Compliance Queue via our Support Center below</p>
           <p className="text-slate-600">Online Contact Desk:{' '}
             <a
               href="/contact"

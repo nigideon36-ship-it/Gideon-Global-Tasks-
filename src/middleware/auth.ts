@@ -83,22 +83,35 @@ export const requireOwner = async (
 ) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Unauthorized: Owner sign-in required.' });
+    return res.status(401).json({ success: false, error: 'Unauthorized: Owner sign-in required.' });
   }
 
-  const token = authHeader.split('Bearer ')[1];
+  const token = authHeader.split('Bearer ')[1]?.trim();
+  if (!token || token === 'null' || token === 'undefined') {
+    return res.status(401).json({ success: false, error: 'Unauthorized: Missing owner ID token. Please sign in again with your Platform Owner Google account.' });
+  }
+
+  const customerPayload = verifyCustomerToken(token, 'session');
+  if (customerPayload) {
+    return res.status(403).json({
+      success: false,
+      error: 'Forbidden: Customer mobile session cannot approve payouts. Sign in with the Platform Owner Google account.',
+    });
+  }
+
   try {
     const decodedToken = await adminAuth.verifyIdToken(token);
-    req.user = decodedToken;
+    req.user = { ...decodedToken, authKind: 'firebase' };
     const email = decodedToken.email?.toLowerCase();
     if (email !== OWNER_EMAIL || !decodedToken.email_verified) {
       return res.status(403).json({
-        error: `Forbidden: Only ${OWNER_EMAIL} has authority to manage website settings, AdSense, or payment gateways.`
+        success: false,
+        error: 'Forbidden: Only the Platform Owner has authority to manage website settings, AdSense, or payment gateways.'
       });
     }
     next();
   } catch (error) {
     console.error('Error verifying owner token:', error);
-    return res.status(401).json({ error: 'Unauthorized: Invalid owner token.' });
+    return res.status(401).json({ success: false, error: 'Unauthorized: Invalid or expired owner token. Please refresh your Google sign-in session.' });
   }
 };

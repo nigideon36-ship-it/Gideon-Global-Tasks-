@@ -1,7 +1,13 @@
 import React from 'react';
 import { useTasks } from '../context/TaskContext';
 import { useRegion } from '../context/RegionContext';
-import { formatCurrencyFromKes, formatCurrencyFromUsd, WITHDRAWAL_THRESHOLD_USD } from '../lib/eastAfrica';
+import {
+  formatCurrencyFromKes,
+  formatCurrencyFromUsd,
+  REFERRAL_BONUS_KES,
+  WITHDRAWAL_THRESHOLD_KES,
+  WITHDRAWAL_THRESHOLD_USD,
+} from '../lib/eastAfrica';
 import { FileText, ArrowLeft, Wallet } from 'lucide-react';
 
 export const TermsOfServiceView: React.FC = () => {
@@ -50,22 +56,22 @@ export const TermsOfServiceView: React.FC = () => {
 
       {/* Section 2 */}
       <section className="space-y-3">
-        <h2 className="text-xl font-bold text-slate-900">2. Daily 8:00 AM EAT Single-Task Drop &amp; Merchant Rewards</h2>
+        <h2 className="text-xl font-bold text-slate-900">2. Free 24/7 Open-Access Tasks &amp; Merchant Rewards</h2>
         <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-          Gideon Global Tasks provides 100% free contributor access with no Worker Pass subscriptions or tier fees:
+          Gideon Global Tasks provides 100% free contributor access with no Worker Pass subscriptions, no tier fees, and no single daily drop cap:
         </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5 text-xs">
-            <h3 className="font-bold text-slate-900">1 Task Daily at 08:00 AM EAT</h3>
-            <p className="text-slate-500 text-[11px]">Only one vetted task is dropped per day at exactly 8:00 AM East Africa Time. Contributors must keep time to participate in the daily drop.</p>
+            <h3 className="font-bold text-slate-900">Unlimited Free 24/7 Tasks</h3>
+            <p className="text-slate-500 text-[11px]">All vetted tasks on the marketplace remain unlocked 24/7 for verified contributors with zero daily drop restrictions.</p>
           </div>
           <div className="p-4 bg-emerald-50/50 rounded-xl border border-emerald-200 space-y-1.5 text-xs">
             <h3 className="font-bold text-emerald-950">Merchant-Set Task Rewards</h3>
-            <p className="text-emerald-900 text-[11px]">There is no fixed ceiling—task payouts depend directly on which task is dropped and the reward funded by the client/merchant.</p>
+            <p className="text-emerald-900 text-[11px]">There is no fixed ceiling—task payouts depend directly on the task scope and the reward funded by the client/merchant.</p>
           </div>
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5 text-xs">
             <h3 className="font-bold text-slate-900">Zero Worker Pass Required</h3>
-            <p className="text-slate-500 text-[11px]">Every verified account accesses the daily drop, Free Pay-Per-View statuses, and Escrow Auctions without pass payments.</p>
+            <p className="text-slate-500 text-[11px]">Every verified account accesses all marketplace tasks, Brand Sponsorships, and Product Auctions without pass payments.</p>
           </div>
         </div>
       </section>
@@ -85,17 +91,17 @@ export const TermsOfServiceView: React.FC = () => {
 
       {/* Section 4 */}
       <section className="space-y-3">
-        <h2 className="text-xl font-bold text-slate-900">4. KSh 150 Withdrawal Threshold, Strict KYC &amp; PayPal-Only Rails</h2>
+        <h2 className="text-xl font-bold text-slate-900">4. KSh {WITHDRAWAL_THRESHOLD_KES} Withdrawal Threshold &amp; PayPal-Only Rails</h2>
         <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-          All financial disbursements adhere to transparent identity protection rules:
+          All financial disbursements adhere to transparent payout protection rules:
         </p>
         <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs text-slate-700">
           <p className="font-semibold text-slate-900 flex items-center gap-1.5">
             <Wallet className="w-4 h-4 text-emerald-600" />
-            <span>Minimum Payout Milestone: {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} (150 Shillings eq.)</span>
+            <span>Minimum Payout Milestone: {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} ({WITHDRAWAL_THRESHOLD_KES} Shillings eq.)</span>
           </p>
           <p className="text-slate-600 leading-relaxed">
-            Withdrawals start once your approved wallet balance reaches <strong>{formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}</strong> AND your identity passes strict KYC verification (uploading both <strong>Front &amp; Back photos</strong> of your country&apos;s National ID, e.g., Kenyan Kitambulisho, Uganda NIRA, Tanzania NIDA, Rwanda Indangamuntu).
+            Withdrawals start once your approved wallet balance reaches <strong>{formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}</strong> with a verified account and matching PayPal payout destination.
           </p>
           <p className="text-slate-600 leading-relaxed">
             PayPal is the sole supported payment and withdrawal gateway. Disbursements are sent directly to your verified PayPal email address upon Owner review.
@@ -105,9 +111,9 @@ export const TermsOfServiceView: React.FC = () => {
 
       {/* Section 5 */}
       <section className="space-y-3">
-        <h2 className="text-xl font-bold text-slate-900">5. 20% Referral Commission Program</h2>
+        <h2 className="text-xl font-bold text-slate-900">5. Fixed {formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} Referral Bonus Program</h2>
         <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-          Contributors receive a dedicated affiliate tracking link. When referred users join and complete qualified PayPal checkouts or activity, your 20% partner commission is credited directly to your withdrawable wallet balance.
+          Contributors receive a dedicated affiliate tracking link. When referred users join and verify their account, a fixed bonus of {formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} ({REFERRAL_BONUS_KES} Shillings equivalent) per referral is credited directly to your withdrawable wallet balance.
         </p>
       </section>
 
@@ -121,9 +127,9 @@ export const TermsOfServiceView: React.FC = () => {
 
       {/* Section 7 */}
       <section className="space-y-3">
-        <h2 className="text-xl font-bold text-slate-900">7. 50% Escrow-Protected Auctions &amp; Free Pay-Per-View Status Feed</h2>
+        <h2 className="text-xl font-bold text-slate-900">7. Community Product Auctions &amp; Global Brand Sponsorships</h2>
         <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-          In Customer Product Auctions, real physical products require a <strong>mandatory 50% of the product amount paid as an escrow security deposit via PayPal first</strong> by sellers and buyers/bidders so any dispute on real items can be compensated fairly between the buyer and seller. In the free Pay-Per-View Status Feed, contributors upload original funny photos, videos, or personal media with zero upload fee; verified views from registered members earn {formatCurrencyFromKes(5, selectedCountry)} per viewer and settle automatically after 24 hours.
+          In Customer Product Auctions, verified sellers and bidders trade real physical goods directly with live bidding and Buy Now settlements without upfront deposit holds. In Global Brand Sponsors, brands post paid creator campaigns worldwide and settle a 15% platform commission via the official PayPal payment button upon payment approval.
         </p>
       </section>
 
@@ -131,7 +137,17 @@ export const TermsOfServiceView: React.FC = () => {
       <section className="space-y-3">
         <h2 className="text-xl font-bold text-slate-900">8. Contact & Legal Notices</h2>
         <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-          Questions or disputes regarding these Terms of Service should be directed to our legal department at <a href="mailto:nigideon36@gmail.com" className="text-brand-600 font-semibold underline">nigideon36@gmail.com</a>.
+          Questions or disputes regarding these Terms of Service should be directed to our legal and support department through the official{' '}
+          <a
+            href="/contact"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveTab('contact');
+            }}
+            className="text-brand-600 font-semibold underline"
+          >
+            Support Desk
+          </a>.
         </p>
       </section>
 

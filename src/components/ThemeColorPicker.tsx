@@ -14,7 +14,7 @@ const THEMES: ThemeOption[] = [
   {
     id: 'emerald',
     label: 'Emerald Fintech',
-    sublabel: 'PayPal Payouts & Escrow',
+    sublabel: 'PayPal Payouts & Rewards',
     colorHex: '#059669',
     dotClass: 'bg-emerald-600'
   },

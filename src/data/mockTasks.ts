@@ -300,7 +300,7 @@ export const INITIAL_TASKS: Task[] = [
         id: 's2_q1',
         type: 'single-choice',
         question: 'Which PayPal payout schedule works best for receiving online task earnings across East Africa?',
-        options: ['Instant PayPal Payout upon KYC Approval', 'Weekly PayPal Consolidated Batch', 'Bi-weekly Global Settlement', 'Monthly High-Volume Transfer'],
+        options: ['Instant PayPal Payout upon Balance Milestone', 'Weekly PayPal Consolidated Batch', 'Bi-weekly Global Settlement', 'Monthly High-Volume Transfer'],
         required: true
       },
       {
@@ -569,11 +569,11 @@ export const INITIAL_TASKS: Task[] = [
     requesterName: 'Nairobi UX Labs',
     requesterRating: 4.9,
     requesterVerified: true,
-    tags: ['8 AM Daily Drop', 'Quick Survey', 'Mobile UX'],
+    tags: ['Open 24/7', 'Quick Survey', 'Mobile UX'],
     createdAt: '5 mins ago',
     instructions: [
       'Answer all 3 questions based on your experience this week.',
-      'Only 1 vetted task drops daily at 08:00 AM EAT — reward depends on merchant budget.'
+      'All tasks are 100% free and unlocked 24/7 — reward depends on merchant budget.'
     ],
     surveyQuestions: [
       {
@@ -586,7 +586,7 @@ export const INITIAL_TASKS: Task[] = [
       {
         id: 'f_q2',
         type: 'scale',
-        question: 'Rate your mobile internet reliability when catching the 8:00 AM EAT task drop (1-10):',
+        question: 'Rate your mobile internet reliability when completing free 24/7 mobile tasks (1-10):',
         scaleMin: 1,
         scaleMax: 10,
         scaleMinLabel: 'Slow / Unstable',
@@ -596,7 +596,7 @@ export const INITIAL_TASKS: Task[] = [
       {
         id: 'f_q3',
         type: 'text',
-        question: 'In one sentence, what improvement would make daily 8:00 AM EAT task drops easier to complete?',
+        question: 'In one sentence, what improvement would make free 24/7 marketplace tasks easier to complete?',
         required: true,
         minChars: 15
       }
@@ -687,9 +687,9 @@ export const INITIAL_TASKS: Task[] = [
   // 17. HIGH-VALUE MERCHANT STUDY SURVEY
   {
     id: 'task-surv-304',
-    title: 'Merchant Study: East Africa Cross-Border PayPal & Escrow Commerce',
+    title: 'Merchant Study: East Africa Cross-Border PayPal & Brand Commerce',
     category: 'survey',
-    description: 'In-depth financial study evaluating PayPal payouts, Front/Back ID KYC trust, and 50% escrow-backed product auctions across East Africa.',
+    description: 'In-depth financial study evaluating PayPal payouts, direct brand sponsorship trust, and live product auctions across East Africa.',
     reward: 1.1538,
     estimatedMinutes: 6,
     difficulty: 'Intermediate',
@@ -698,31 +698,31 @@ export const INITIAL_TASKS: Task[] = [
     requesterName: 'Kigali & Nairobi Fintech Council',
     requesterRating: 5.0,
     requesterVerified: true,
-    tags: ['High Reward', 'PayPal Escrow', 'East Africa'],
+    tags: ['High Reward', 'PayPal Commerce', 'East Africa'],
     createdAt: '12 mins ago',
     instructions: [
       'Complete all 4 questions carefully with real-world East Africa context.',
-      'Higher merchant-sponsored reward (KES 150 equivalent) reflects study depth.'
+      'Higher merchant-sponsored study reward reflects research depth.'
     ],
     surveyQuestions: [
       {
         id: 'vip_q1',
         type: 'single-choice',
         question: 'Which feature boosts your trust most when participating in live online product auctions?',
-        options: ['Mandatory 50% PayPal Escrow Security Deposit', 'Front & Back National ID KYC on Withdrawals', 'Clear Buyer & Seller Delivery Terms', 'Instant Buy Now Option'],
+        options: ['Verified Seller Daylight Photos & Honest Condition Notes', 'Locked PayPal Payout Email Protection', 'Clear Buyer & Seller Delivery Terms', 'Instant Buy Now Option'],
         required: true
       },
       {
         id: 'vip_q2',
         type: 'multiple-choice',
         question: 'Which digital workflow tools do you rely on weekly?',
-        options: ['PayPal International Checkout', 'Pay-Per-View Creator Feed', '8:00 AM EAT Daily Task Drop', 'Verified Micro-Work Portfolio'],
+        options: ['PayPal International Checkout', 'Global Brand Sponsor Campaigns', 'Free 24/7 Task Marketplace', 'Verified Micro-Work Portfolio'],
         required: true
       },
       {
         id: 'vip_q3',
         type: 'scale',
-        question: 'How valuable is lowering minimum PayPal withdrawals to 150 shillings once KYC is verified (1-10)?',
+        question: 'How helpful are 500 shillings minimum PayPal withdrawals directly to your verified PayPal email (1-10)?',
         scaleMin: 1,
         scaleMax: 10,
         scaleMinLabel: 'Low Impact',
@@ -732,7 +732,7 @@ export const INITIAL_TASKS: Task[] = [
       {
         id: 'vip_q4',
         type: 'text',
-        question: 'Describe one verification or escrow rule that gives you confidence when buying or selling online.',
+        question: 'Describe one transparency or delivery rule that gives you confidence when buying or selling online.',
         required: true,
         minChars: 25
       }
@@ -743,7 +743,7 @@ export const INITIAL_TASKS: Task[] = [
 export const INITIAL_LEADERBOARD: LeaderboardUser[] = [
   {
     rank: 1,
-    name: 'Gideon N.',
+    name: 'Amani K.',
     country: 'Kenya',
     countryCode: 'KE',
     avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
@@ -834,7 +834,7 @@ export const INITIAL_MEMES: MemeItem[] = [
   },
   {
     id: 'meme-2',
-    title: 'Me refreshing Gideon Global Tasks at 07:59 AM EAT for the 8:00 AM daily drop',
+    title: 'Me completing free 24/7 tasks on Gideon Global Tasks anytime I want',
     author: 'Kiplagat_Pro',
     authorCountry: 'Kenya',
     imageUrl: 'https://images.unsplash.com/photo-1517849845537-4d257902454a?w=600&auto=format&fit=crop&q=80',

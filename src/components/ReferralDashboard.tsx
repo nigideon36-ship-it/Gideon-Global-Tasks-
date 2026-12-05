@@ -6,6 +6,7 @@ import {
   formatCurrencyFromUsd,
   formatCurrencyFromKes,
   WITHDRAWAL_THRESHOLD_USD,
+  REFERRAL_BONUS_KES,
 } from '../lib/eastAfrica';
 import {
   Copy,
@@ -108,15 +109,17 @@ export const ReferralDashboard: React.FC = () => {
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
               <span>Affiliate &amp; Partner Network</span>
               <span aria-hidden="true">·</span>
-              <span className="text-emerald-700 font-bold font-mono">20% Partner Commission</span>
+              <span className="text-emerald-700 font-bold font-mono">
+                Fixed {formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} ({REFERRAL_BONUS_KES} Shillings) / Referral
+              </span>
               <span aria-hidden="true">·</span>
-              <span>PayPal Withdrawals (KYC Verified)</span>
+              <span>PayPal Payouts (500 KSh Min)</span>
             </div>
             <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
               Referral Partner Dashboard
             </h1>
             <p className="text-xs md:text-sm text-slate-600 max-w-2xl">
-              Share your unique invite link with friends, students, and remote workers across East Africa. Tasks are <strong>100% free</strong> with no Worker Pass fees — whenever a referred contributor completes onboarding and verified platform activity, you earn a <strong className="text-slate-800">20% partner reward</strong> credited to your wallet.
+              Share your unique invite link with friends, students, and remote workers across East Africa. Tasks are <strong>100% free 24/7</strong> with no Worker Pass fees — whenever a referred contributor signs up using your code or invite link, you earn a fixed <strong className="text-slate-800">{formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} ({REFERRAL_BONUS_KES} shillings) referral bonus</strong> credited directly to your wallet.
             </p>
           </div>
 
@@ -226,7 +229,7 @@ export const ReferralDashboard: React.FC = () => {
               {referralStats.referralCode}
             </div>
             <p className="text-[11px] text-slate-300 leading-relaxed">
-              Invited workers enter this code during registration. Withdrawals unlock from {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} via PayPal after Front &amp; Back National ID KYC approval.
+              Invited workers enter this code during registration. Withdrawals unlock from {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} directly via PayPal.
             </p>
           </div>
         </div>
@@ -243,11 +246,11 @@ export const ReferralDashboard: React.FC = () => {
         </div>
 
         <div className="p-3 border-r border-slate-100 last:border-r-0">
-          <div className="text-xs text-slate-500 font-medium">Partner Commission Rate</div>
+          <div className="text-xs text-slate-500 font-medium">Fixed Bonus Per Referral</div>
           <div className="text-2xl font-bold font-mono text-slate-900 tabular-nums mt-1">
-            {referralStats.commissionPercentage}%
+            {formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)}
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">On referred contributor earnings</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Fixed {REFERRAL_BONUS_KES} shillings per invite</div>
         </div>
 
         <div className="p-3 border-r border-slate-100 last:border-r-0">
@@ -292,7 +295,7 @@ export const ReferralDashboard: React.FC = () => {
           >
             <Zap className="w-4 h-4 fill-current" />
             <span>
-              Simulate Verified Referral (+{formatCurrencyFromKes(30, selectedCountry)})
+              Simulate Verified Referral (+{formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)})
             </span>
           </button>
         </div>
@@ -402,7 +405,7 @@ export const ReferralDashboard: React.FC = () => {
           <div className="flex items-center gap-2 text-slate-600">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
-              All referral commissions combine with free task earnings toward your <strong>{formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} PayPal withdrawal minimum</strong> (KYC verified).
+              All referral commissions combine with free task earnings toward your <strong>{formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} PayPal withdrawal minimum</strong>.
             </span>
           </div>
 

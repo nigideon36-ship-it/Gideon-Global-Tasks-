@@ -9,23 +9,21 @@ import { resolvePlatformOrigin } from '../utils/platformUrl.ts';
 export type AdminNotificationEventType =
   | 'new_registration'
   | 'high_reward_task'
-  | 'kyc_submitted'
   | 'withdrawal_requested'
   | 'investment_deposit'
   | 'support_ticket'
-  | 'ppv_status_uploaded'
   | 'auction_activity'
+  | 'brand_campaign_event'
   | 'system_test';
 
 export interface AdminNotificationEventToggles {
   new_registration: boolean;
   high_reward_task: boolean;
-  kyc_submitted: boolean;
   withdrawal_requested: boolean;
   investment_deposit: boolean;
   support_ticket: boolean;
-  ppv_status_uploaded: boolean;
   auction_activity: boolean;
+  brand_campaign_event: boolean;
 }
 
 export interface AdminNotificationDispatchLog {
@@ -58,23 +56,21 @@ const DEFAULT_ADMIN_EMAIL =
 const DEFAULT_TOGGLES: AdminNotificationEventToggles = {
   new_registration: true,
   high_reward_task: true,
-  kyc_submitted: true,
   withdrawal_requested: true,
   investment_deposit: true,
   support_ticket: true,
-  ppv_status_uploaded: true,
   auction_activity: true,
+  brand_campaign_event: true,
 };
 
 const VALID_EVENT_TYPES = new Set<AdminNotificationEventType>([
   'new_registration',
   'high_reward_task',
-  'kyc_submitted',
   'withdrawal_requested',
   'investment_deposit',
   'support_ticket',
-  'ppv_status_uploaded',
   'auction_activity',
+  'brand_campaign_event',
   'system_test',
 ]);
 
@@ -276,18 +272,16 @@ function getEventBadgeLabel(eventType: AdminNotificationEventType): { badge: str
       return { badge: 'NEW CUSTOMER', accent: '#047857' };
     case 'high_reward_task':
       return { badge: 'HIGH-REWARD TASK', accent: '#1d4ed8' };
-    case 'kyc_submitted':
-      return { badge: 'KYC ID SUBMITTED', accent: '#b45309' };
     case 'withdrawal_requested':
       return { badge: 'PAYPAL WITHDRAWAL', accent: '#be123c' };
     case 'investment_deposit':
       return { badge: 'INVESTMENT DEPOSIT', accent: '#0f766e' };
     case 'support_ticket':
       return { badge: 'SUPPORT TICKET', accent: '#7c2d12' };
-    case 'ppv_status_uploaded':
-      return { badge: 'PAY-PER-VIEW UPLOAD', accent: '#4338ca' };
     case 'auction_activity':
       return { badge: 'AUCTION ACTIVITY', accent: '#6d28d9' };
+    case 'brand_campaign_event':
+      return { badge: 'BRAND SPONSORSHIP', accent: '#0284c7' };
     case 'system_test':
     default:
       return { badge: 'SYSTEM TEST', accent: '#1e3a8a' };
@@ -458,7 +452,7 @@ export async function sendAdminTestEmail(): Promise<AdminNotificationDispatchLog
       eventType: 'system_test',
       title: 'SMTP Admin Alert Connection Verified',
       summary:
-        'Live test email triggered from Owner Console to verify SMTP delivery for new customer registrations, high-reward tasks, KYC ID submissions, PayPal withdrawals, and platform activity.',
+        'Live test email triggered from Owner Console to verify SMTP delivery for new customer registrations, high-reward tasks, PayPal withdrawals, brand sponsorships, and platform activity.',
       details: {
         Recipient: state.adminEmail,
         HighRewardThreshold: `KES ${state.highRewardThresholdKes}`,

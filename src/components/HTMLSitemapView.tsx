@@ -2,7 +2,7 @@ import React from 'react';
 import { useTasks } from '../context/TaskContext';
 import { useAuth } from '../context/AuthContext';
 import { useRegion } from '../context/RegionContext';
-import { formatCurrencyFromKes, formatCurrencyFromUsd, WITHDRAWAL_THRESHOLD_USD } from '../lib/eastAfrica';
+import { formatCurrencyFromKes, formatCurrencyFromUsd, REFERRAL_BONUS_KES, WITHDRAWAL_THRESHOLD_USD } from '../lib/eastAfrica';
 import { Map, ArrowLeft, ExternalLink, Globe, BookOpen, ShieldCheck, HelpCircle, FileText } from 'lucide-react';
 import { CANONICAL_PLATFORM_URL } from '../utils/platformUrl';
 
@@ -87,7 +87,7 @@ export const HTMLSitemapView: React.FC = () => {
                 }}
                 className="text-brand-600 hover:text-brand-700 font-medium underline"
               >
-                Referral Partner Dashboard (Earn 20%)
+                Referral Partner Dashboard ({REFERRAL_BONUS_KES} KSh / Referral)
               </a>
               <span className="text-slate-400 block text-[11px]">Affiliate tracking links and pass commission summaries.</span>
             </li>
@@ -100,9 +100,9 @@ export const HTMLSitemapView: React.FC = () => {
                 }}
                 className="text-brand-600 hover:text-brand-700 font-medium underline"
               >
-                Customer Dashboard &amp; National ID KYC
+                Customer Dashboard &amp; Wallet Overview
               </a>
-              <span className="text-slate-400 block text-[11px]">Upload Front &amp; Back National ID for PayPal withdrawal approval and check 8:00 AM EAT drop status.</span>
+              <span className="text-slate-400 block text-[11px]">Track your 24/7 free task earnings, referral bonuses, and PayPal payout status.</span>
             </li>
             <li>
               <a
@@ -126,22 +126,35 @@ export const HTMLSitemapView: React.FC = () => {
                 }}
                 className="text-brand-600 hover:text-brand-700 font-medium underline"
               >
-                Customer Product Auctions (50% PayPal Escrow)
+                Customer Product Auctions (Direct Live Bidding)
               </a>
-              <span className="text-slate-400 block text-[11px]">Upload products with photos, 50% PayPal security escrow deposit, and timed live auctions.</span>
+              <span className="text-slate-400 block text-[11px]">Upload products with photos and participate in timed live auctions or instant Buy Now.</span>
             </li>
             <li>
               <a
-                href="/pay-per-view"
+                href="/brand-campaigns"
                 onClick={(e) => {
                   e.preventDefault();
-                  setActiveTab('pay-per-view');
+                  setActiveTab('brand-campaigns');
                 }}
                 className="text-brand-600 hover:text-brand-700 font-medium underline"
               >
-                Free Pay-Per-View Status Feed ({formatCurrencyFromKes(5, selectedCountry)} / View · 24h Auto-Pay)
+                Global Brand Sponsors (15% Direct PayPal Fee)
               </a>
-              <span className="text-slate-400 block text-[11px]">Upload funny videos or photos free inside the platform and receive automatic wallet payouts after 24 hours.</span>
+              <span className="text-slate-400 block text-[11px]">Sponsored creator campaigns from global brands anywhere, with 15% fee routed directly to the owner upon payment approval.</span>
+            </li>
+            <li>
+              <a
+                href="/chat"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setActiveTab('chat');
+                }}
+                className="text-brand-600 hover:text-brand-700 font-medium underline"
+              >
+                Creator Chat &amp; Jobs Room (/chat)
+              </a>
+              <span className="text-slate-400 block text-[11px]">Real-time messaging, voice notes, groups, and pinned Gideon Global Tasks - Jobs discussion.</span>
             </li>
             {isOwner && (
               <li>
@@ -236,9 +249,9 @@ export const HTMLSitemapView: React.FC = () => {
                 }}
                 className="text-brand-600 hover:text-brand-700 font-medium underline"
               >
-                Understanding the {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} PayPal Cash-Out Threshold &amp; National ID KYC
+                Understanding the {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} PayPal Cash-Out Threshold
               </a>
-              <span className="text-slate-400 block text-[11px]">PayPal payout floor, Front &amp; Back ID verification rules, and separated pool deposits.</span>
+              <span className="text-slate-400 block text-[11px]">PayPal payout floor, locked payout email protection, and separated pool deposits.</span>
             </li>
             <li>
               <a
@@ -251,24 +264,9 @@ export const HTMLSitemapView: React.FC = () => {
                 }}
                 className="text-brand-600 hover:text-brand-700 font-medium underline"
               >
-                Buying &amp; Selling Safely in Auctions: Mandatory 50% PayPal Escrow Deposit
+                Buying &amp; Selling Safely in Live Product Auctions
               </a>
-              <span className="text-slate-400 block text-[11px]">Daylight photos, 50% PayPal escrow security deposit, and dispute compensation.</span>
-            </li>
-            <li>
-              <a
-                href="/guides?guide=pay-per-view-status-guide"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setActiveTab('guides');
-                  window.history.replaceState({ tab: 'guides' }, '', '/guides?guide=pay-per-view-status-guide');
-                  window.dispatchEvent(new CustomEvent('gideon:select-guide', { detail: 'pay-per-view-status-guide' }));
-                }}
-                className="text-brand-600 hover:text-brand-700 font-medium underline"
-              >
-                Free Pay-Per-View Status Uploads: Earning {formatCurrencyFromKes(5, selectedCountry)}/View &amp; 24h Auto-Payouts
-              </a>
-              <span className="text-slate-400 block text-[11px]">How funny photos, personal videos, unique registered views, and automatic 24-hour wallet credits work.</span>
+              <span className="text-slate-400 block text-[11px]">Daylight photos, honest item descriptions, direct bidding, and safe handoff terms.</span>
             </li>
           </ul>
         </div>
@@ -304,7 +302,7 @@ export const HTMLSitemapView: React.FC = () => {
               >
                 Contact Us & Support Center
               </a>
-              <span className="text-slate-400 block text-[11px]">Interactive inquiry form and direct email (nigideon36@gmail.com).</span>
+              <span className="text-slate-400 block text-[11px]">Interactive support inquiry form and 24/7 ticket routing.</span>
             </li>
             <li>
               <a
@@ -356,7 +354,7 @@ export const HTMLSitemapView: React.FC = () => {
               >
                 Frequently Asked Questions (FAQ)
               </a>
-              <span className="text-slate-400 block text-[11px]">Detailed answers regarding 8:00 AM EAT drops, PayPal KYC withdrawals, and 50% auction escrow.</span>
+              <span className="text-slate-400 block text-[11px]">Detailed answers regarding free 24/7 tasks, PayPal withdrawals, fixed {REFERRAL_BONUS_KES} KSh referrals, and live product auctions.</span>
             </li>
           </ul>
         </div>

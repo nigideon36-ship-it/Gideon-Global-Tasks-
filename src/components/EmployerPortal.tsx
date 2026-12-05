@@ -5,7 +5,6 @@ import { useAuth, OWNER_EMAIL } from '../context/AuthContext';
 import { useRegion } from '../context/RegionContext';
 import { db, auth } from '../lib/firebase';
 import { type AuctionItem, type AuctionCategory, type AuctionCondition, type AuctionStatus, resolveAuctionImageUrl } from './AuctionsView';
-import { type PpvStatusPostItem, resolvePpvMediaSrc } from './PayPerViewView';
 import fbProfileImg from '../assets/images/fb_profile_logo_1795191798991.jpg';
 import fbCoverImg from '../assets/images/fb_cover_clean_1795191811809.jpg';
 import todayPromoImg from '../assets/images/gideon_daily_promo_1795436280290.jpg';
@@ -17,6 +16,8 @@ import {
   formatCurrencyFromUsd,
   getCountryByCode,
   localAmountToUsd,
+  REFERRAL_BONUS_KES,
+  WITHDRAWAL_THRESHOLD_KES,
   WITHDRAWAL_THRESHOLD_USD,
 } from '../lib/eastAfrica';
 import { TaskCategory, TaskDifficulty, CampaignPlatform, CampaignContentFormat } from '../types/tasks';
@@ -90,7 +91,7 @@ type TransactionKind =
   | 'referral_commission'
   | 'investment_deposit'
   | 'auction_sale'
-  | 'ppv_payout';
+  | 'brand_commission';
 
 interface PlatformTransactionItem {
   id: string;
@@ -121,10 +122,8 @@ interface TransactionSummary {
 
 type ConsoleSectionTab =
   | 'withdrawals'
-  | 'kyc'
   | 'investments'
   | 'auctions'
-  | 'ppv'
   | 'testimonials'
   | 'transactions'
   | 'tasks'
@@ -132,7 +131,8 @@ type ConsoleSectionTab =
   | 'support'
   | 'sms'
   | 'admin-alerts'
-  | 'paypal-zapier'
+  | 'paypal'
+  | 'brand-campaigns'
   | 'brand-kit';
 type TxKindFilter = 'all' | TransactionKind;
 
@@ -149,25 +149,6 @@ interface OwnerSupportTicketItem {
   status: 'Open' | 'Resolved';
   ownerReply?: string;
   createdAt: string;
-  updatedAt: string;
-}
-
-interface OwnerKycItem {
-  uid: string;
-  customerName: string;
-  customerPhone?: string;
-  customerEmail?: string;
-  countryCode: string;
-  idDocumentName: string;
-  fullNameOnId: string;
-  idNumber: string;
-  frontImageDataUrl: string;
-  backImageDataUrl: string;
-  status: 'Pending' | 'Approved' | 'Rejected';
-  rejectionReason?: string;
-  reviewedBy?: string;
-  reviewedAt?: string;
-  submittedAt: string;
   updatedAt: string;
 }
 
@@ -302,7 +283,7 @@ export const EmployerPortal: React.FC = () => {
     setActiveTab,
     setPublisherModalOpen,
   } = useTasks();
-  const { user, customerProfile, idToken, getFreshToken, refreshCustomerProfile, isOwner, signInWithGoogle } = useAuth();
+  const { user, customerProfile, getFreshToken, refreshCustomerProfile, isOwner, signInWithGoogle } = useAuth();
   const { selectedCountry } = useRegion();
 
   const [consoleTab, setConsoleTab] = useState<ConsoleSectionTab>('withdrawals');
@@ -324,7 +305,25 @@ export const EmployerPortal: React.FC = () => {
   const [gatewayStatus, setGatewayStatus] = useState<{
     paypal?: { configured: boolean; live: boolean; mode: string };
     anyLiveGatewayConfigured?: boolean;
+    autoPayout?: {
+      enabled: boolean;
+      activeReady: boolean;
+      paypalConfigured: boolean;
+      paypalMode: string;
+      maxSingleKes: number;
+      maxDailyKes: number;
+      requireLockedPayPal: boolean;
+      todayDateKey: string;
+      todayCount: number;
+      todayAmountKes: number;
+      todayRemainingKes: number;
+    };
   } | null>(null);
+  const [autoPayoutEnabled, setAutoPayoutEnabled] = useState(false);
+  const [autoPayoutMaxSingleKes, setAutoPayoutMaxSingleKes] = useState('6500');
+  const [autoPayoutMaxDailyKes, setAutoPayoutMaxDailyKes] = useState('25000');
+  const [autoPayoutRequireLocked, setAutoPayoutRequireLocked] = useState(true);
+  const [savingAutoPayout, setSavingAutoPayout] = useState(false);
   const [withdrawalFeedback, setWithdrawalFeedback] = useState<string | null>(null);
   const [withdrawalFilter, setWithdrawalFilter] = useState<'all' | 'Processing' | 'Completed' | 'Rejected'>('all');
 
@@ -343,11 +342,6 @@ export const EmployerPortal: React.FC = () => {
   const [customerFeedback, setCustomerFeedback] = useState<string | null>(null);
   const [customerSearch, setCustomerSearch] = useState('');
   const [creatorSubmissions, setCreatorSubmissions] = useState<OwnerCreatorSubmissionItem[]>([]);
-  const [kycSubmissions, setKycSubmissions] = useState<OwnerKycItem[]>([]);
-  const [kycNoteInputs, setKycNoteInputs] = useState<Record<string, string>>({});
-  const [processingKycUid, setProcessingKycUid] = useState<string | null>(null);
-  const [kycFeedback, setKycFeedback] = useState<string | null>(null);
-  const [previewKyc, setPreviewKyc] = useState<OwnerKycItem | null>(null);
 
   // Full Owner Super-Admin state: Customers, Investments, Testimonials, Tasks
   const [investments, setInvestments] = useState<OwnerInvestmentItem[]>([]);
@@ -400,11 +394,6 @@ export const EmployerPortal: React.FC = () => {
     featured: false,
   });
   const [confirmDeleteAuctionId, setConfirmDeleteAuctionId] = useState<string | null>(null);
-
-  const [ppvPosts, setPpvPosts] = useState<PpvStatusPostItem[]>([]);
-  const [ppvFeedback, setPpvFeedback] = useState<string | null>(null);
-  const [processingPpvId, setProcessingPpvId] = useState<string | null>(null);
-  const [previewPpvPost, setPreviewPpvPost] = useState<PpvStatusPostItem | null>(null);
   const [taskAlertSummary, setTaskAlertSummary] = useState<{
     activeCount: number;
     totalCount: number;
@@ -499,12 +488,11 @@ export const EmployerPortal: React.FC = () => {
   const [adminEventToggles, setAdminEventToggles] = useState<Record<string, boolean>>({
     new_registration: true,
     high_reward_task: true,
-    kyc_submitted: true,
     withdrawal_requested: true,
     investment_deposit: true,
     support_ticket: true,
-    ppv_status_uploaded: true,
     auction_activity: true,
+    brand_campaign_event: true,
   });
   const [adminSmtpStatus, setAdminSmtpStatus] = useState<{
     configured: boolean;
@@ -532,14 +520,12 @@ export const EmployerPortal: React.FC = () => {
   const [adminAlertsTesting, setAdminAlertsTesting] = useState(false);
   const [adminAlertsFeedback, setAdminAlertsFeedback] = useState<string | null>(null);
 
-  // PayPal (International Buyers) & Zapier Automation Workflow state (non-secret fields only)
+  // PayPal (International Buyers) state (non-secret fields only)
   const [paypalEnabled, setPaypalEnabled] = useState(true);
   const [paypalEmail, setPaypalEmail] = useState('nigideon36@gmail.com');
   const [paypalMeHandle, setPaypalMeHandle] = useState('nigideon36');
   const [paypalMode, setPaypalMode] = useState<'live' | 'sandbox'>('live');
   const [paypalRestReady, setPaypalRestReady] = useState(false);
-  const [zapierWebhookUrl, setZapierWebhookUrl] = useState('');
-  const [inboundZapierUrl, setInboundZapierUrl] = useState('');
   const [paypalGeneratedLinks, setPaypalGeneratedLinks] = useState<
     Array<{
       id: string;
@@ -552,21 +538,21 @@ export const EmployerPortal: React.FC = () => {
       createdAt: string;
     }>
   >([]);
-  const [zapierLogs, setZapierLogs] = useState<
+  const [paypalWebhookLogs, setPaypalWebhookLogs] = useState<
     Array<{
       id: string;
-      direction: 'outbound' | 'inbound';
+      direction: 'inbound';
       event: string;
-      status: 'Sent' | 'Received' | 'Skipped' | 'Failed';
+      status: 'Received' | 'Failed';
       detail: string;
       amountUsd?: number;
       transactionId?: string;
       createdAt: string;
     }>
   >([]);
-  const [paypalGenItemName, setPaypalGenItemName] = useState('Merchant Task Campaign Escrow');
+  const [paypalGenItemName, setPaypalGenItemName] = useState('Enterprise Task Funding');
   const [paypalGenAmountUsd, setPaypalGenAmountUsd] = useState('5.00');
-  const [paypalGenPackageId, setPaypalGenPackageId] = useState('escrow');
+  const [paypalGenPackageId, setPaypalGenPackageId] = useState('task-funding');
   const [paypalLatestLink, setPaypalLatestLink] = useState<{
     id: string;
     itemName: string;
@@ -577,9 +563,22 @@ export const EmployerPortal: React.FC = () => {
   } | null>(null);
   const [paypalSaving, setPaypalSaving] = useState(false);
   const [paypalGenerating, setPaypalGenerating] = useState(false);
-  const [paypalTestingZapier, setPaypalTestingZapier] = useState(false);
   const [paypalFeedback, setPaypalFeedback] = useState<string | null>(null);
   const [copiedPayPalField, setCopiedPayPalField] = useState<string | null>(null);
+
+  // Global Brand Sponsorships & 15% PayPal Commissions oversight state
+  const [ownerBrandCampaigns, setOwnerBrandCampaigns] = useState<any[]>([]);
+  const [ownerBrandApps, setOwnerBrandApps] = useState<any[]>([]);
+  const [ownerBrandSummary, setOwnerBrandSummary] = useState<{
+    totalCampaigns: number;
+    activeCampaigns: number;
+    totalApplications: number;
+    settledCommissionsUsd: number;
+    pendingCommissionsUsd: number;
+  } | null>(null);
+  const [brandTxnInputs, setBrandTxnInputs] = useState<Record<string, string>>({});
+  const [brandActionBusyId, setBrandActionBusyId] = useState<string | null>(null);
+  const [brandFeedback, setBrandFeedback] = useState<string | null>(null);
 
   const [isCreating, setIsCreating] = useState(false);
   const [title, setTitle] = useState('');
@@ -626,49 +625,76 @@ export const EmployerPortal: React.FC = () => {
     }
   };
 
+  const ownerFetch = useCallback(
+    async (url: string, init: RequestInit = {}): Promise<Response> => {
+      let token = await getFreshToken({ firebaseOnly: true });
+      if (!token) {
+        throw new Error(
+          `Owner Google Sign-In session is missing or expired. Please sign in as ${OWNER_EMAIL} and try again.`
+        );
+      }
+      const makeHeaders = (t: string) => {
+        const headers = new Headers(init.headers || {});
+        headers.set('Authorization', `Bearer ${t}`);
+        return headers;
+      };
+      let res = await fetch(url, { ...init, headers: makeHeaders(token) });
+      if (res.status === 401) {
+        const refreshed = await getFreshToken({ forceRefresh: true, firebaseOnly: true });
+        if (refreshed) {
+          res = await fetch(url, { ...init, headers: makeHeaders(refreshed) });
+        }
+      }
+      return res;
+    },
+    [getFreshToken]
+  );
+
   const loadOwnerConsoleData = useCallback(async () => {
-    const token = await getFreshToken();
-    if (!isOwner || !token) return;
+    if (!isOwner) return;
+    let token = await getFreshToken({ firebaseOnly: true });
+    if (!token) {
+      token = await getFreshToken({ forceRefresh: true, firebaseOnly: true });
+    }
+    if (!token) return;
     setLoadingData(true);
     try {
-      const [wdRes, txRes, gwRes, smsRes, custRes, creatorRes, kycRes, invRes, testiRes, aucRes] = await Promise.all([
-        fetch('/api/owner/withdrawals', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/owner/transactions', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/owner/payout-gateways/status', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/owner/sms-config', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/owner/customers', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/owner/creator-submissions', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/owner/kyc', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/owner/investments', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/owner/testimonials', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/owner/auctions', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      ]);
+      const fetchOwnerBatch = (authToken: string) =>
+        Promise.all([
+          fetch('/api/owner/withdrawals', { headers: { Authorization: `Bearer ${authToken}` } }),
+          fetch('/api/owner/transactions', { headers: { Authorization: `Bearer ${authToken}` } }),
+          fetch('/api/owner/payout-gateways/status', { headers: { Authorization: `Bearer ${authToken}` } }),
+          fetch('/api/owner/sms-config', { headers: { Authorization: `Bearer ${authToken}` } }),
+          fetch('/api/owner/customers', { headers: { Authorization: `Bearer ${authToken}` } }),
+          fetch('/api/owner/creator-submissions', { headers: { Authorization: `Bearer ${authToken}` } }),
+          fetch('/api/owner/investments', { headers: { Authorization: `Bearer ${authToken}` } }),
+          fetch('/api/owner/testimonials', { headers: { Authorization: `Bearer ${authToken}` } }),
+          fetch('/api/owner/auctions', { headers: { Authorization: `Bearer ${authToken}` } }),
+        ]);
+
+      let [wdRes, txRes, gwRes, smsRes, custRes, creatorRes, invRes, testiRes, aucRes] =
+        await fetchOwnerBatch(token);
+
+      if (wdRes.status === 401) {
+        const refreshed = await getFreshToken({ forceRefresh: true, firebaseOnly: true });
+        if (refreshed) {
+          token = refreshed;
+          [wdRes, txRes, gwRes, smsRes, custRes, creatorRes, invRes, testiRes, aucRes] =
+            await fetchOwnerBatch(token);
+        }
+      }
 
       if (wdRes.ok) {
         const wdData = await wdRes.json();
         if (Array.isArray(wdData?.withdrawals)) {
           setWithdrawals(wdData.withdrawals);
         }
+      } else if (wdRes.status === 401 || wdRes.status === 403) {
+        const errData = await wdRes.json().catch(() => null);
+        setErrorMsg(
+          errData?.error ||
+            `Owner authorization error (${wdRes.status}). Please re-authenticate with Google (${OWNER_EMAIL}).`
+        );
       }
 
       if (txRes.ok) {
@@ -684,6 +710,12 @@ export const EmployerPortal: React.FC = () => {
       if (gwRes.ok) {
         const gwData = await gwRes.json();
         setGatewayStatus(gwData);
+        if (gwData?.autoPayout) {
+          setAutoPayoutEnabled(Boolean(gwData.autoPayout.enabled));
+          setAutoPayoutMaxSingleKes(String(gwData.autoPayout.maxSingleKes ?? 6500));
+          setAutoPayoutMaxDailyKes(String(gwData.autoPayout.maxDailyKes ?? 25000));
+          setAutoPayoutRequireLocked(Boolean(gwData.autoPayout.requireLockedPayPal ?? true));
+        }
       }
 
       if (smsRes.ok) {
@@ -711,46 +743,19 @@ export const EmployerPortal: React.FC = () => {
         }
       }
 
-      if (kycRes.ok) {
-        const kycData = await kycRes.json();
-        if (Array.isArray(kycData?.submissions)) {
-          setKycSubmissions(kycData.submissions);
-        }
-      }
-
-      if (invRes.ok) {
-        const invData = await invRes.json();
-        if (Array.isArray(invData?.investments)) {
-          setInvestments(invData.investments);
-        }
-      }
-
-      if (testiRes.ok) {
-        const testiData = await testiRes.json();
-        if (Array.isArray(testiData?.testimonials)) {
-          setTestimonials(testiData.testimonials);
-        }
-      }
-
       if (aucRes.ok) {
         const aucData = await aucRes.json();
         if (Array.isArray(aucData?.auctions)) {
           setAuctions(aucData.auctions);
         }
       }
-      const [ppvRes, alertRes, ticketRes, adminNotifRes, paypalRes] = await Promise.all([
-        fetch('/api/ppv', { headers: { Authorization: `Bearer ${token}` } }),
+      const [alertRes, ticketRes, adminNotifRes, paypalRes, brandRes] = await Promise.all([
         fetch('/api/owner/task-alerts', { headers: { Authorization: `Bearer ${token}` } }),
         fetch('/api/owner/support-tickets', { headers: { Authorization: `Bearer ${token}` } }),
         fetch('/api/owner/admin-notifications', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('/api/paypal/config'),
+        fetch('/api/owner/paypal/config', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/owner/brand-campaigns', { headers: { Authorization: `Bearer ${token}` } }),
       ]);
-      if (ppvRes.ok) {
-        const ppvData = await ppvRes.json();
-        if (Array.isArray(ppvData?.posts)) {
-          setPpvPosts(ppvData.posts);
-        }
-      }
       if (alertRes.ok) {
         const alertData = await alertRes.json();
         if (alertData?.success) {
@@ -791,16 +796,20 @@ export const EmployerPortal: React.FC = () => {
           if (ppData.payPalMeHandle !== undefined) setPaypalMeHandle(String(ppData.payPalMeHandle));
           setPaypalMode(ppData.mode === 'sandbox' ? 'sandbox' : 'live');
           setPaypalRestReady(Boolean(ppData.restApiConfigured));
-          if (ppData.zapierWebhookUrl !== undefined) setZapierWebhookUrl(String(ppData.zapierWebhookUrl));
-          if (ppData.inboundZapierWebhookUrl) setInboundZapierUrl(String(ppData.inboundZapierWebhookUrl));
           if (Array.isArray(ppData.generatedLinks)) {
             setPaypalGeneratedLinks(ppData.generatedLinks);
             if (!paypalLatestLink && ppData.generatedLinks.length > 0) {
               setPaypalLatestLink(ppData.generatedLinks[0]);
             }
           }
-          if (Array.isArray(ppData.zapierLogs)) setZapierLogs(ppData.zapierLogs);
+          if (Array.isArray(ppData.webhookLogs)) setPaypalWebhookLogs(ppData.webhookLogs);
         }
+      }
+      if (brandRes.ok) {
+        const brandData = await brandRes.json();
+        if (Array.isArray(brandData?.campaigns)) setOwnerBrandCampaigns(brandData.campaigns);
+        if (Array.isArray(brandData?.applications)) setOwnerBrandApps(brandData.applications);
+        if (brandData?.summary) setOwnerBrandSummary(brandData.summary);
       }
     } catch {
       // ignore transient network errors
@@ -809,19 +818,59 @@ export const EmployerPortal: React.FC = () => {
     }
   }, [isOwner, getFreshToken]);
 
+  const handleOwnerVerifyBrandCommission = async (appId: string) => {
+    const txn = (brandTxnInputs[appId] || '').trim();
+    if (!txn) return;
+    setBrandActionBusyId(appId);
+    setBrandFeedback(null);
+    try {
+      const res = await ownerFetch(`/api/owner/brand-campaigns/applications/${encodeURIComponent(appId)}/verify-commission`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paypalTxnId: txn }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setBrandFeedback(data?.error || 'Could not settle 15% brand commission.');
+        return;
+      }
+      if (Array.isArray(data?.campaigns)) setOwnerBrandCampaigns(data.campaigns);
+      if (Array.isArray(data?.applications)) setOwnerBrandApps(data.applications);
+      if (data?.summary) setOwnerBrandSummary(data.summary);
+      setBrandFeedback(`15% PayPal commission confirmed (${txn})!`);
+      void loadOwnerConsoleData();
+    } finally {
+      setBrandActionBusyId(null);
+    }
+  };
+
+  const handleOwnerDeleteBrandCampaign = async (campaignId: string) => {
+    setBrandActionBusyId(campaignId);
+    setBrandFeedback(null);
+    try {
+      const res = await ownerFetch(`/api/owner/brand-campaigns/${encodeURIComponent(campaignId)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        if (Array.isArray(data?.campaigns)) setOwnerBrandCampaigns(data.campaigns);
+        if (Array.isArray(data?.applications)) setOwnerBrandApps(data.applications);
+        if (data?.summary) setOwnerBrandSummary(data.summary);
+        setBrandFeedback(`Brand campaign ${campaignId} removed.`);
+      }
+    } finally {
+      setBrandActionBusyId(null);
+    }
+  };
+
   const handleSaveAdminNotifications = async (e: React.FormEvent) => {
     e.preventDefault();
-    const token = await getFreshToken();
-    if (!token) return;
     setAdminAlertsSaving(true);
     setAdminAlertsFeedback(null);
     try {
-      const res = await fetch('/api/owner/admin-notifications', {
+      const res = await ownerFetch('/api/owner/admin-notifications', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           adminEmail: adminAlertEmail.trim(),
           enabled: adminAlertsEnabled,
@@ -847,16 +896,11 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleSendTestAdminEmail = async () => {
-    const token = await getFreshToken();
-    if (!token) return;
     setAdminAlertsTesting(true);
     setAdminAlertsFeedback(null);
     try {
-      const res = await fetch('/api/owner/admin-notifications/test', {
+      const res = await ownerFetch('/api/owner/admin-notifications/test', {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
       });
       const data = await res.json();
       if (Array.isArray(data?.logs)) setAdminAlertLogs(data.logs);
@@ -880,37 +924,31 @@ export const EmployerPortal: React.FC = () => {
     } catch {}
   };
 
-  const handleSavePayPalZapier = async (e: React.FormEvent) => {
+  const handleSavePayPalConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    const token = await getFreshToken();
-    if (!token) return;
     setPaypalSaving(true);
     setPaypalFeedback(null);
     try {
-      const res = await fetch('/api/paypal/config', {
+      const res = await ownerFetch('/api/paypal/config', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           enabled: paypalEnabled,
           primaryEmail: paypalEmail.trim(),
           payPalMeHandle: paypalMeHandle.trim(),
           mode: paypalMode,
-          zapierWebhookUrl: zapierWebhookUrl.trim(),
         }),
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
-        setPaypalFeedback(data?.error || 'Could not save PayPal & Zapier configuration.');
+        setPaypalFeedback(data?.error || 'Could not save PayPal configuration.');
         return;
       }
       if (Array.isArray(data.generatedLinks)) setPaypalGeneratedLinks(data.generatedLinks);
-      if (Array.isArray(data.zapierLogs)) setZapierLogs(data.zapierLogs);
-      setPaypalFeedback('Saved! PayPal International Checkout & Zapier workflow settings updated.');
+      if (Array.isArray(data.webhookLogs)) setPaypalWebhookLogs(data.webhookLogs);
+      setPaypalFeedback('Saved! PayPal International Checkout settings updated.');
     } catch (err: any) {
-      setPaypalFeedback(err?.message || 'Network error saving PayPal & Zapier config.');
+      setPaypalFeedback(err?.message || 'Network error saving PayPal config.');
     } finally {
       setPaypalSaving(false);
     }
@@ -918,7 +956,7 @@ export const EmployerPortal: React.FC = () => {
 
   const handleGeneratePayPalButtonLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    const token = await getFreshToken();
+    const token = await getFreshToken({ firebaseOnly: true });
     setPaypalGenerating(true);
     setPaypalFeedback(null);
     try {
@@ -950,41 +988,15 @@ export const EmployerPortal: React.FC = () => {
     }
   };
 
-  const handleTestZapierWorkflow = async () => {
-    const token = await getFreshToken();
-    if (!token) return;
-    setPaypalTestingZapier(true);
-    setPaypalFeedback(null);
-    try {
-      const res = await fetch('/api/paypal/zapier-test', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (data?.status?.zapierLogs) {
-        setZapierLogs(data.status.zapierLogs);
-      }
-      setPaypalFeedback(data?.log?.detail || data?.error || 'Zapier workflow test triggered.');
-    } catch (err: any) {
-      setPaypalFeedback(err?.message || 'Network error testing Zapier webhook.');
-    } finally {
-      setPaypalTestingZapier(false);
-    }
-  };
-
   const handleSaveSmsGateway = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!idToken) return;
     setSmsSaving(true);
     setSmsFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/owner/sms-config', {
+      const res = await ownerFetch('/api/owner/sms-config', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: smsProvider,
           atUsername,
@@ -1020,17 +1032,13 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleSendTestSms = async () => {
-    if (!idToken) return;
     setSmsTesting(true);
     setSmsFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/owner/sms-test', {
+      const res = await ownerFetch('/api/owner/sms-test', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: smsTestPhone }),
       });
       const data = await res.json();
@@ -1052,24 +1060,20 @@ export const EmployerPortal: React.FC = () => {
   }, [loadOwnerConsoleData]);
 
   const handleApproveWithdrawal = async (item: OwnerWithdrawalItem) => {
-    if (!idToken) return;
     setProcessingId(item.id);
     setWithdrawalFeedback(null);
     setErrorMsg(null);
     try {
       const customReceipt = (receiptInputs[item.id] || '').trim();
-      const res = await fetch(`/api/owner/withdrawals/${encodeURIComponent(item.id)}/approve`, {
+      const res = await ownerFetch(`/api/owner/withdrawals/${encodeURIComponent(item.id)}/approve`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           gatewayMode: customReceipt ? 'manual' : gatewayMode,
           ...(customReceipt ? { receiptCode: customReceipt } : {}),
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data?.withdrawal) {
         setWithdrawals((prev) => prev.map((w) => (w.id === item.id ? data.withdrawal : w)));
         const channelText = data?.transfer?.disbursementChannel || item.method;
@@ -1078,32 +1082,28 @@ export const EmployerPortal: React.FC = () => {
         );
         void loadOwnerConsoleData();
       } else {
-        setErrorMsg(data?.error || 'Failed to execute outbound withdrawal.');
+        setErrorMsg(data?.error || `Failed to execute outbound withdrawal (${res.status}).`);
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Network error approving withdrawal.');
+      setErrorMsg(err?.message || 'Network or authorization error approving withdrawal.');
     } finally {
       setProcessingId(null);
     }
   };
 
   const handleRejectWithdrawal = async (item: OwnerWithdrawalItem) => {
-    if (!idToken) return;
     setProcessingId(item.id);
     setWithdrawalFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/withdrawals/${encodeURIComponent(item.id)}/reject`, {
+      const res = await ownerFetch(`/api/owner/withdrawals/${encodeURIComponent(item.id)}/reject`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           reason: 'Declined by Platform Owner during verification review.',
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data?.withdrawal) {
         setWithdrawals((prev) => prev.map((w) => (w.id === item.id ? data.withdrawal : w)));
         setWithdrawalFeedback(
@@ -1111,27 +1111,63 @@ export const EmployerPortal: React.FC = () => {
         );
         void loadOwnerConsoleData();
       } else {
-        setErrorMsg(data?.error || 'Failed to reject withdrawal.');
+        setErrorMsg(data?.error || `Failed to reject withdrawal (${res.status}).`);
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Network error rejecting withdrawal.');
+      setErrorMsg(err?.message || 'Network or authorization error rejecting withdrawal.');
     } finally {
       setProcessingId(null);
     }
   };
 
+  const handleSaveAutoPayoutSettings = async (overrideEnabled?: boolean) => {
+    setSavingAutoPayout(true);
+    setWithdrawalFeedback(null);
+    setErrorMsg(null);
+    try {
+      const nextEnabled = typeof overrideEnabled === 'boolean' ? overrideEnabled : autoPayoutEnabled;
+      const res = await ownerFetch('/api/owner/payout-gateways/auto-payout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: nextEnabled,
+          maxSingleKes: Math.max(WITHDRAWAL_THRESHOLD_KES, Number(autoPayoutMaxSingleKes) || 6500),
+          maxDailyKes: Math.max(WITHDRAWAL_THRESHOLD_KES, Number(autoPayoutMaxDailyKes) || 25000),
+          requireLockedPayPal: autoPayoutRequireLocked,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.gatewayReadiness) {
+        setGatewayStatus(data.gatewayReadiness);
+        setAutoPayoutEnabled(Boolean(data.autoPayout?.enabled));
+        setAutoPayoutMaxSingleKes(String(data.autoPayout?.maxSingleKes ?? 6500));
+        setAutoPayoutMaxDailyKes(String(data.autoPayout?.maxDailyKes ?? 25000));
+        setAutoPayoutRequireLocked(Boolean(data.autoPayout?.requireLockedPayPal ?? true));
+        setWithdrawalFeedback(
+          data.autoPayout?.activeReady
+            ? `Instant Auto-Payout is ON and LIVE! Eligible withdrawals up to KES ${data.autoPayout.maxSingleKes.toLocaleString()} will disburse via PayPal automatically.`
+            : data.autoPayout?.enabled
+            ? 'Instant Auto-Payout enabled! Note: add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET in environment secrets to start instant transfers (withdrawals queue safely here until keys are added).'
+            : 'Instant Auto-Payout paused — all withdrawals will wait for your manual Owner approval.'
+        );
+      } else {
+        setErrorMsg(data?.error || 'Could not save Instant Auto-Payout settings.');
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Network error saving Instant Auto-Payout settings.');
+    } finally {
+      setSavingAutoPayout(false);
+    }
+  };
+
   const handleUnlockCustomerPayout = async (cust: SavedCustomerItem) => {
-    if (!idToken) return;
     setUnlockingUid(cust.uid);
     setCustomerFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/customers/${encodeURIComponent(cust.uid)}/unlock-payout`, {
+      const res = await ownerFetch(`/api/owner/customers/${encodeURIComponent(cust.uid)}/unlock-payout`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
       });
       const data = await res.json();
       if (res.ok && data?.customer) {
@@ -1153,20 +1189,16 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleBanCustomer = async (cust: SavedCustomerItem) => {
-    if (!idToken) return;
     setBanningUid(cust.uid);
     setCustomerFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/customers/${encodeURIComponent(cust.uid)}/ban`, {
+      const res = await ownerFetch(`/api/owner/customers/${encodeURIComponent(cust.uid)}/ban`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           reason:
-            'Permanently banned forever by Platform Owner for violating platform KYC or compliance rules.',
+            'Permanently banned forever by Platform Owner for violating platform compliance rules.',
         }),
       });
       const data = await res.json();
@@ -1188,17 +1220,13 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleUnbanCustomer = async (cust: SavedCustomerItem) => {
-    if (!idToken) return;
     setUnbanningUid(cust.uid);
     setCustomerFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/customers/${encodeURIComponent(cust.uid)}/unban`, {
+      const res = await ownerFetch(`/api/owner/customers/${encodeURIComponent(cust.uid)}/unban`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
       });
       const data = await res.json();
       if (res.ok && data?.success) {
@@ -1222,7 +1250,6 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleUnbanPhone = async (rawPhone?: string) => {
-    if (!idToken) return;
     const phoneToRecover = (rawPhone ?? unbanPhoneInput).trim();
     if (!phoneToRecover) {
       setErrorMsg('Enter a phone number to unban (e.g. 0712727558).');
@@ -1232,12 +1259,9 @@ export const EmployerPortal: React.FC = () => {
     setCustomerFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/owner/unban-phone', {
+      const res = await ownerFetch('/api/owner/unban-phone', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: phoneToRecover, countryCode: 'KE' }),
       });
       const data = await res.json();
@@ -1253,70 +1277,6 @@ export const EmployerPortal: React.FC = () => {
       setErrorMsg(err?.message || 'Network error unbanning phone number.');
     } finally {
       setUnbanningPhone(false);
-    }
-  };
-
-  const handleApproveKyc = async (kyc: OwnerKycItem) => {
-    if (!idToken) return;
-    setProcessingKycUid(kyc.uid);
-    setKycFeedback(null);
-    setErrorMsg(null);
-    try {
-      const res = await fetch(`/api/owner/kyc/${encodeURIComponent(kyc.uid)}/approve`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-      });
-      const data = await res.json();
-      if (res.ok && data?.submission) {
-        setKycSubmissions((prev) => prev.map((k) => (k.uid === kyc.uid ? data.submission : k)));
-        setKycFeedback(
-          `Approved ${kyc.idDocumentName} KYC for ${kyc.fullNameOnId} (${kyc.idNumber}). Customer PayPal withdrawals are now unlocked.`
-        );
-        void loadOwnerConsoleData();
-      } else {
-        setErrorMsg(data?.error || 'Failed to approve KYC submission.');
-      }
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Network error approving KYC verification.');
-    } finally {
-      setProcessingKycUid(null);
-    }
-  };
-
-  const handleRejectKyc = async (kyc: OwnerKycItem) => {
-    if (!idToken) return;
-    setProcessingKycUid(kyc.uid);
-    setKycFeedback(null);
-    setErrorMsg(null);
-    try {
-      const customReason = (kycNoteInputs[kyc.uid] || '').trim();
-      const res = await fetch(`/api/owner/kyc/${encodeURIComponent(kyc.uid)}/reject`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          reason:
-            customReason ||
-            'Front & Back National ID images were blurry, cropped, or did not match your legal name/ID number. Please upload clear photos of both sides.',
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && data?.submission) {
-        setKycSubmissions((prev) => prev.map((k) => (k.uid === kyc.uid ? data.submission : k)));
-        setKycFeedback(`Rejected KYC for ${kyc.customerName}. Customer notified to re-upload clear Front & Back ID photos.`);
-        void loadOwnerConsoleData();
-      } else {
-        setErrorMsg(data?.error || 'Failed to reject KYC submission.');
-      }
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Network error rejecting KYC submission.');
-    } finally {
-      setProcessingKycUid(null);
     }
   };
 
@@ -1347,18 +1307,13 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleSaveCustomerEdit = async (uid: string) => {
-    const token = await getFreshToken();
-    if (!token) return;
     setSavingCustomerEdit(true);
     setCustomerFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/customers/${encodeURIComponent(uid)}`, {
+      const res = await ownerFetch(`/api/owner/customers/${encodeURIComponent(uid)}`, {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           displayName: customerEditDraft.displayName,
           phone: customerEditDraft.phone,
@@ -1383,12 +1338,9 @@ export const EmployerPortal: React.FC = () => {
         const custCountry = getCountryByCode(customerEditDraft.countryCode || 'KE');
         const desiredBalanceUsd = localAmountToUsd(Math.max(0, Number(customerEditDraft.balanceLocal) || 0), custCountry);
         const desiredVipCount = Math.max(0, Math.floor(Number(customerEditDraft.vipReferralCount) || 0));
-        const stateRes = await fetch(`/api/owner/customers/${encodeURIComponent(uid)}/state`, {
+        const stateRes = await ownerFetch(`/api/owner/customers/${encodeURIComponent(uid)}/state`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             setBalanceUsd: desiredBalanceUsd,
             setVipReferralCount: desiredVipCount,
@@ -1414,7 +1366,10 @@ export const EmployerPortal: React.FC = () => {
         setEditingCustomerUid(null);
         setCustomerFeedback(`Updated full profile, persisted balance & pass settings for ${data.customer.displayName}.`);
         if (uid === user?.uid || uid === customerProfile?.uid) {
-          await refreshCustomerProfile(token);
+          const freshToken = await getFreshToken({ firebaseOnly: true });
+          if (freshToken) {
+            await refreshCustomerProfile(freshToken);
+          }
         }
       } else {
         setErrorMsg(data?.error || 'Could not save customer changes.');
@@ -1427,18 +1382,14 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleToggleDeactivateCustomer = async (cust: SavedCustomerItem) => {
-    if (!idToken) return;
     setDeactivatingUid(cust.uid);
     setCustomerFeedback(null);
     setErrorMsg(null);
     const endpoint = cust.deactivated ? 'reactivate' : 'deactivate';
     try {
-      const res = await fetch(`/api/owner/customers/${encodeURIComponent(cust.uid)}/${endpoint}`, {
+      const res = await ownerFetch(`/api/owner/customers/${encodeURIComponent(cust.uid)}/${endpoint}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(
           cust.deactivated
             ? {}
@@ -1464,14 +1415,12 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleDeleteCustomerPermanently = async (cust: SavedCustomerItem) => {
-    if (!idToken) return;
     setDeletingCustomerUid(cust.uid);
     setCustomerFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/customers/${encodeURIComponent(cust.uid)}`, {
+      const res = await ownerFetch(`/api/owner/customers/${encodeURIComponent(cust.uid)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${idToken}` },
       });
       const data = await res.json();
       if (res.ok && data?.success) {
@@ -1493,18 +1442,14 @@ export const EmployerPortal: React.FC = () => {
     inv: OwnerInvestmentItem,
     action: 'approve' | 'reject' | 'settle'
   ) => {
-    if (!idToken) return;
     setProcessingInvId(inv.id);
     setInvFeedback(null);
     setErrorMsg(null);
     const note = (invNoteInputs[inv.id] || '').trim();
     try {
-      const res = await fetch(`/api/owner/investments/${encodeURIComponent(inv.id)}/${action}`, {
+      const res = await ownerFetch(`/api/owner/investments/${encodeURIComponent(inv.id)}/${action}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(
           action === 'approve'
             ? { ...(note ? { ownerNotes: note } : {}) }
@@ -1529,16 +1474,12 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleSaveInvestmentEdit = async (id: string) => {
-    if (!idToken) return;
     setProcessingInvId(id);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/investments/${encodeURIComponent(id)}`, {
+      const res = await ownerFetch(`/api/owner/investments/${encodeURIComponent(id)}`, {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amountKes: Number(editInvDraft.amountKes) || 50,
           returnPct: Number(editInvDraft.returnPct) || 0,
@@ -1562,13 +1503,11 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleDeleteInvestment = async (id: string) => {
-    if (!idToken) return;
     setProcessingInvId(id);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/investments/${encodeURIComponent(id)}`, {
+      const res = await ownerFetch(`/api/owner/investments/${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${idToken}` },
       });
       if (res.ok) {
         setInvestments((prev) => prev.filter((i) => i.id !== id));
@@ -1590,17 +1529,13 @@ export const EmployerPortal: React.FC = () => {
     id: string,
     patch: Partial<Pick<OwnerTestimonialItem, 'status' | 'ownerReply' | 'headline' | 'message' | 'rating'>>
   ) => {
-    if (!idToken) return;
     setProcessingTestiId(id);
     setTestiFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/testimonials/${encodeURIComponent(id)}`, {
+      const res = await ownerFetch(`/api/owner/testimonials/${encodeURIComponent(id)}`, {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
       });
       const data = await res.json();
@@ -1619,13 +1554,11 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleDeleteTestimonial = async (id: string) => {
-    if (!idToken) return;
     setProcessingTestiId(id);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/testimonials/${encodeURIComponent(id)}`, {
+      const res = await ownerFetch(`/api/owner/testimonials/${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${idToken}` },
       });
       if (res.ok) {
         setTestimonials((prev) => prev.filter((t) => t.id !== id));
@@ -1644,18 +1577,13 @@ export const EmployerPortal: React.FC = () => {
 
   // --- Owner Auctions Moderation & Management ---
   const handleOwnerUpdateAuction = async (id: string, patch: Record<string, any>) => {
-    const token = await getFreshToken();
-    if (!token) return;
     setProcessingAuctionId(id);
     setAuctionFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/auctions/${encodeURIComponent(id)}`, {
+      const res = await ownerFetch(`/api/owner/auctions/${encodeURIComponent(id)}`, {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
       });
       const data = await res.json();
@@ -1677,18 +1605,13 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleOwnerCloseAuction = async (id: string, action: 'accept_highest' | 'cancel') => {
-    const token = await getFreshToken();
-    if (!token) return;
     setProcessingAuctionId(id);
     setAuctionFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/auctions/${encodeURIComponent(id)}/close`, {
+      const res = await ownerFetch(`/api/auctions/${encodeURIComponent(id)}/close`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action }),
       });
       const data = await res.json();
@@ -1710,15 +1633,12 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const handleOwnerDeleteAuction = async (id: string) => {
-    const token = await getFreshToken();
-    if (!token) return;
     setProcessingAuctionId(id);
     setAuctionFeedback(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/owner/auctions/${encodeURIComponent(id)}`, {
+      const res = await ownerFetch(`/api/owner/auctions/${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         setAuctions((prev) => prev.filter((a) => a.id !== id));
@@ -1735,54 +1655,6 @@ export const EmployerPortal: React.FC = () => {
       setErrorMsg(err?.message || 'Network error deleting auction.');
     } finally {
       setProcessingAuctionId(null);
-    }
-  };
-
-  const handleOwnerSettlePpvNow = async (postId: string) => {
-    const token = await getFreshToken();
-    if (!token) return;
-    setProcessingPpvId(postId);
-    setPpvFeedback(null);
-    try {
-      const res = await fetch(`/api/owner/ppv/posts/${encodeURIComponent(postId)}/settle`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (res.ok && data?.success) {
-        if (Array.isArray(data.posts)) setPpvPosts(data.posts);
-        if (auth.currentUser?.emailVerified && data.post && !data.post.isSeeded) {
-          setDoc(doc(db, 'ppv_posts', postId), JSON.parse(JSON.stringify(data.post)), { merge: true }).catch(() => {});
-        }
-        setPpvFeedback(`Status ${postId} settled immediately & creator wallet credited (${data.post?.paidOutKes || 0} KSh).`);
-      } else {
-        setErrorMsg(data?.error || 'Could not settle Pay-Per-View post.');
-      }
-    } finally {
-      setProcessingPpvId(null);
-    }
-  };
-
-  const handleOwnerDeletePpvPost = async (postId: string) => {
-    const token = await getFreshToken();
-    if (!token) return;
-    setProcessingPpvId(postId);
-    setPpvFeedback(null);
-    try {
-      const res = await fetch(`/api/owner/ppv/posts/${encodeURIComponent(postId)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (res.ok && data?.success) {
-        if (Array.isArray(data.posts)) setPpvPosts(data.posts);
-        if (auth.currentUser?.emailVerified) {
-          deleteDoc(doc(db, 'ppv_posts', postId)).catch(() => {});
-        }
-        setPpvFeedback(`Deleted status ${postId}.`);
-      }
-    } finally {
-      setProcessingPpvId(null);
     }
   };
 
@@ -1885,7 +1757,6 @@ export const EmployerPortal: React.FC = () => {
   };
 
   const pendingWithdrawalsCount = withdrawals.filter((w) => w.status === 'Processing').length;
-  const pendingKycCount = kycSubmissions.filter((k) => k.status === 'Pending').length;
   const pendingWithdrawalsUsd = withdrawals
     .filter((w) => w.status === 'Processing')
     .reduce((acc, w) => acc + w.amountUsd, 0);
@@ -1964,13 +1835,13 @@ export const EmployerPortal: React.FC = () => {
       case 'task_reward':
         return 'Task Reward';
       case 'referral_commission':
-        return 'Referral 20%';
+        return `Referral Bonus (${REFERRAL_BONUS_KES} KSh)`;
       case 'investment_deposit':
         return 'Investment Deposit';
       case 'auction_sale':
         return 'Auction Sale';
-      case 'ppv_payout':
-        return 'Pay-Per-View Payout';
+      case 'brand_commission':
+        return 'Brand 15% Fee';
       default:
         return kind;
     }
@@ -2030,7 +1901,7 @@ export const EmployerPortal: React.FC = () => {
             Platform, Payouts &amp; Transactions Console
           </h1>
           <p className="text-sm text-slate-600 mt-1 max-w-2xl">
-            Approve PayPal withdrawals (150+ KSh after strict KYC), verify Front &amp; Back National ID submissions, audit PayPal &amp; Zapier flows, and set merchant task rewards across East Africa.
+            Approve PayPal withdrawals ({WITHDRAWAL_THRESHOLD_KES}+ KSh), manage global brand sponsorship 15% PayPal commissions, audit PayPal flows, and set merchant task rewards across East Africa.
           </p>
           <div className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 bg-emerald-50 border border-emerald-200 rounded-lg text-[11px] font-semibold text-emerald-800">
             <MapPin className="w-3.5 h-3.5 text-emerald-600" />
@@ -2069,11 +1940,11 @@ export const EmployerPortal: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setConsoleTab('paypal-zapier')}
+            onClick={() => setConsoleTab('paypal')}
             className="flex items-center gap-2 px-3.5 py-2.5 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-300 rounded-lg text-xs font-bold transition-colors cursor-pointer"
           >
             <Globe className="w-4 h-4 text-sky-700" />
-            <span>PayPal &amp; Zapier</span>
+            <span>PayPal</span>
           </button>
 
           <button
@@ -2466,30 +2337,6 @@ export const EmployerPortal: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setConsoleTab('kyc')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-            consoleTab === 'kyc'
-              ? 'bg-blue-700 text-white shadow-xs'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-          }`}
-        >
-          <ShieldCheck className="w-4 h-4" />
-          <span>National ID KYC (Front &amp; Back)</span>
-          <span
-            className={`px-2 py-0.5 rounded-md text-[10px] font-mono ${
-              consoleTab === 'kyc'
-                ? 'bg-white/20 text-white'
-                : pendingKycCount > 0
-                ? 'bg-amber-100 text-amber-800'
-                : 'bg-slate-200 text-slate-700'
-            }`}
-          >
-            {pendingKycCount} Pending
-          </span>
-        </button>
-
-        <button
-          type="button"
           onClick={() => setConsoleTab('transactions')}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
             consoleTab === 'transactions'
@@ -2604,28 +2451,6 @@ export const EmployerPortal: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setConsoleTab('ppv')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-            consoleTab === 'ppv'
-              ? 'bg-blue-700 text-white shadow-xs'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-          }`}
-        >
-          <Eye className="w-4 h-4" />
-          <span>Pay-Per-View</span>
-          <span
-            className={`px-2 py-0.5 rounded-md text-[10px] font-mono ${
-              consoleTab === 'ppv'
-                ? 'bg-white/20 text-white'
-                : 'bg-indigo-100 text-indigo-800'
-            }`}
-          >
-            {ppvPosts.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
           onClick={() => setConsoleTab('testimonials')}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
             consoleTab === 'testimonials'
@@ -2720,25 +2545,47 @@ export const EmployerPortal: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setConsoleTab('paypal-zapier')}
+          onClick={() => setConsoleTab('paypal')}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-            consoleTab === 'paypal-zapier'
+            consoleTab === 'paypal'
               ? 'bg-sky-700 text-white shadow-xs'
               : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
           }`}
         >
           <Globe className="w-4 h-4" />
-          <span>PayPal &amp; Zapier</span>
+          <span>PayPal</span>
           <span
             className={`px-2 py-0.5 rounded-md text-[10px] font-mono ${
-              consoleTab === 'paypal-zapier'
+              consoleTab === 'paypal'
                 ? 'bg-white/20 text-white'
                 : paypalEnabled
                 ? 'bg-sky-100 text-sky-900'
                 : 'bg-slate-200 text-slate-700'
             }`}
           >
-            {zapierWebhookUrl ? 'Zapier Live' : 'Global USD'}
+            {paypalRestReady ? 'REST Live' : 'Global USD'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setConsoleTab('brand-campaigns')}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            consoleTab === 'brand-campaigns'
+              ? 'bg-blue-700 text-white shadow-xs'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          <Globe className="w-4 h-4" />
+          <span>Brand Sponsors (15% Fee)</span>
+          <span
+            className={`px-2 py-0.5 rounded-md text-[10px] font-mono ${
+              consoleTab === 'brand-campaigns'
+                ? 'bg-white/20 text-white'
+                : 'bg-emerald-100 text-emerald-800'
+            }`}
+          >
+            {ownerBrandCampaigns.length}
           </span>
         </button>
 
@@ -3063,12 +2910,6 @@ export const EmployerPortal: React.FC = () => {
                             {auc.highestBidderName ? ` · Leading: ${auc.highestBidderName}` : ''}
                             {auc.buyNowKes ? ` · Buy Now: KES ${auc.buyNowKes.toLocaleString()}` : ''}
                           </div>
-                          <div className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center gap-2">
-                            <span className="font-bold">50% Escrow: {auc.escrowStatus || 'Held in Escrow'}</span>
-                            <span className="font-mono">
-                              Deposit: KES {(auc.escrowDepositKes || Math.round(auc.startingBidKes * 0.5)).toLocaleString()} · Seller PayPal Ref: {auc.sellerDepositPaypalRef || 'Verified'} · Buyer Deposits: {Object.keys(auc.bidderDeposits || {}).length}
-                            </span>
-                          </div>
                         </div>
                       </div>
 
@@ -3120,48 +2961,6 @@ export const EmployerPortal: React.FC = () => {
                             Close &amp; Award Highest
                           </button>
                         )}
-
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void handleOwnerUpdateAuction(auc.id, {
-                              escrowStatus: 'Released to Seller',
-                              escrowResolutionNote: 'Verified real item handover — escrow released.',
-                            })
-                          }
-                          className="px-2.5 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold cursor-pointer disabled:opacity-50"
-                        >
-                          Release Escrow
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void handleOwnerUpdateAuction(auc.id, {
-                              escrowStatus: 'Compensated Buyer',
-                              escrowResolutionNote: '50% security escrow paid to buyer for item issue.',
-                            })
-                          }
-                          className="px-2.5 py-1.5 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-900 font-bold cursor-pointer disabled:opacity-50"
-                        >
-                          Compensate Buyer
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void handleOwnerUpdateAuction(auc.id, {
-                              escrowStatus: 'Compensated Seller',
-                              escrowResolutionNote: '50% security escrow paid to seller for buyer default.',
-                            })
-                          }
-                          className="px-2.5 py-1.5 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-900 font-bold cursor-pointer disabled:opacity-50"
-                        >
-                          Compensate Seller
-                        </button>
 
                         <button
                           type="button"
@@ -3291,133 +3090,6 @@ export const EmployerPortal: React.FC = () => {
               })}
             </div>
           )}
-        </div>
-      )}
-
-      {/* TAB: PAY-PER-VIEW STATUS FEED & 24H AUTO-PAYOUT MANAGEMENT */}
-      {consoleTab === 'ppv' && (
-        <div className="space-y-5">
-          <div className="p-4 rounded-2xl bg-slate-900 text-white text-xs flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <strong className="font-extrabold">Pay-Per-View Status Feed Authority:</strong>{' '}
-              Uploads are 100% free (0 purchase needed). Registered members view statuses inside the platform, earning creators <strong>KSh 5 / view</strong>. The server automatically settles views to creator wallets after 24 hours; Owner can inspect media, force early settlement, or moderate posts below.
-            </div>
-            <div className="font-mono font-bold">
-              Live: {ppvPosts.filter((p) => !p.paidOut).length} · Paid: {ppvPosts.filter((p) => p.paidOut).length}
-            </div>
-          </div>
-
-          {ppvFeedback && (
-            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-              <span>{ppvFeedback}</span>
-            </div>
-          )}
-
-          {previewPpvPost && (
-            <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setPreviewPpvPost(null)}>
-              <div className="bg-white rounded-2xl max-w-2xl w-full p-4 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-bold text-slate-900">
-                    {previewPpvPost.authorName} · {previewPpvPost.category} · {previewPpvPost.viewsCount} views
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewPpvPost(null)}
-                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                {previewPpvPost.mediaType === 'video' ? (
-                  <video
-                    src={resolvePpvMediaSrc(previewPpvPost)}
-                    controls
-                    playsInline
-                    className="w-full max-h-[60vh] rounded-xl bg-black"
-                  />
-                ) : (
-                  <img
-                    src={resolvePpvMediaSrc(previewPpvPost)}
-                    alt={previewPpvPost.caption}
-                    className="w-full max-h-[60vh] object-contain rounded-xl border border-slate-200 bg-slate-900"
-                  />
-                )}
-                <p className="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                  {previewPpvPost.caption}
-                </p>
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-2.5">
-            {ppvPosts.map((post) => (
-              <div key={post.id} className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-3 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewPpvPost(post)}
-                    className="w-16 h-12 rounded-lg overflow-hidden border border-slate-200 bg-slate-900 shrink-0 cursor-pointer"
-                    title="Preview uploaded media"
-                  >
-                    {post.mediaType === 'video' ? (
-                      <video src={resolvePpvMediaSrc(post)} muted className="w-full h-full object-cover" />
-                    ) : (
-                      <img src={resolvePpvMediaSrc(post)} alt={post.caption} className="w-full h-full object-cover" />
-                    )}
-                  </button>
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-mono font-bold text-[10px]">
-                        {post.category}
-                      </span>
-                      <strong className="text-slate-900">{post.authorName}</strong>
-                      <span className="text-slate-500">· {post.city} ({post.countryCode})</span>
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          post.paidOut ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {post.status}
-                      </span>
-                    </div>
-                    <div className="text-slate-600 truncate max-w-xl">{post.caption}</div>
-                    <div className="font-mono text-[11px] text-slate-500">
-                      Views: <strong>{post.viewsCount}</strong> · Value: <strong>{post.paidOut ? post.paidOutKes : post.pendingEarningsKes} KSh</strong> · Expires: {new Date(post.expiresAt).toLocaleString()}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewPpvPost(post)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold cursor-pointer"
-                  >
-                    Preview
-                  </button>
-                  {!post.paidOut && !post.isSeeded && (
-                    <button
-                      type="button"
-                      disabled={processingPpvId === post.id}
-                      onClick={() => void handleOwnerSettlePpvNow(post.id)}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
-                    >
-                      Settle 24h Payout Now
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={processingPpvId === post.id}
-                    onClick={() => void handleOwnerDeletePpvPost(post.id)}
-                    className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold cursor-pointer"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       )}
 
@@ -3626,174 +3298,6 @@ export const EmployerPortal: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 1B: STRICT NATIONAL ID KYC VERIFICATIONS (FRONT & BACK PHOTOS) */}
-      {consoleTab === 'kyc' && (
-        <div className="space-y-4">
-          <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200 text-blue-950 text-xs flex items-start gap-3">
-            <ShieldCheck className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" />
-            <div className="space-y-1 leading-relaxed">
-              <div className="font-black uppercase tracking-wide text-blue-900">
-                Strict PayPal Withdrawal KYC Rule (Front &amp; Back National ID Required)
-              </div>
-              <p>
-                Every worker requesting a PayPal withdrawal (from <strong>KSh 150 / {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}</strong>) must first upload clear photos of{' '}
-                <strong>BOTH the Front AND Back</strong> of their country&apos;s official National ID (e.g., Kenyan Kitambulisho, Uganda NIRA, Tanzania NIDA, Rwanda Indangamuntu, Burundi CNI, South Sudan ID, Ethiopia Fayda/Kebele, Somalia NIRA). Withdrawals stay locked until you approve their KYC below.
-              </p>
-            </div>
-          </div>
-
-          {kycFeedback && (
-            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-              <span>{kycFeedback}</span>
-            </div>
-          )}
-
-          {kycSubmissions.length === 0 ? (
-            <div className="py-12 text-center bg-slate-50 rounded-2xl border border-slate-200 text-xs text-slate-500">
-              No National ID KYC submissions received yet. Front &amp; Back ID uploads will appear here for your verification.
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {kycSubmissions.map((kyc) => {
-                const isBusy = processingKycUid === kyc.uid;
-                return (
-                  <div
-                    key={kyc.uid}
-                    className={`p-5 rounded-2xl border bg-white shadow-xs flex flex-col xl:flex-row gap-5 ${
-                      kyc.status === 'Rejected'
-                        ? 'border-rose-300 bg-rose-50/20'
-                        : kyc.status === 'Approved'
-                        ? 'border-emerald-300'
-                        : 'border-slate-200'
-                    }`}
-                  >
-                    {/* Front & Back ID Photo Previews */}
-                    <div className="w-full xl:w-80 shrink-0 space-y-2">
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="space-y-1">
-                          <div className="text-[10px] font-bold uppercase text-slate-500">Front of ID</div>
-                          <div className="rounded-xl border border-slate-300 overflow-hidden bg-slate-100 aspect-[4/3] flex items-center justify-center">
-                            {kyc.frontImageDataUrl && kyc.frontImageDataUrl.startsWith('data:image') ? (
-                              <img
-                                src={kyc.frontImageDataUrl}
-                                alt={`${kyc.idDocumentName} Front`}
-                                className="w-full h-full object-cover cursor-pointer"
-                                onClick={() => setPreviewKyc(kyc)}
-                              />
-                            ) : (
-                              <span className="text-[10px] text-slate-500 px-2 text-center">Front Missing</span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="space-y-1">
-                          <div className="text-[10px] font-bold uppercase text-slate-500">Back of ID</div>
-                          <div className="rounded-xl border border-slate-300 overflow-hidden bg-slate-100 aspect-[4/3] flex items-center justify-center">
-                            {kyc.backImageDataUrl && kyc.backImageDataUrl.startsWith('data:image') ? (
-                              <img
-                                src={kyc.backImageDataUrl}
-                                alt={`${kyc.idDocumentName} Back`}
-                                className="w-full h-full object-cover cursor-pointer"
-                                onClick={() => setPreviewKyc(kyc)}
-                              />
-                            ) : (
-                              <span className="text-[10px] text-slate-500 px-2 text-center">Back Missing</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewKyc(kyc)}
-                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Inspect Full Front &amp; Back ID</span>
-                      </button>
-                    </div>
-
-                    {/* Details & Owner Controls */}
-                    <div className="flex-1 space-y-3 text-xs">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <div className="text-sm font-extrabold text-slate-900 flex flex-wrap items-center gap-2">
-                            <span>{kyc.fullNameOnId || kyc.customerName}</span>
-                            <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-900 border border-blue-200 font-mono text-xs">
-                              {kyc.idDocumentName} ({kyc.countryCode})
-                            </span>
-                          </div>
-                          <div className="text-[11px] font-mono text-slate-700 mt-1">
-                            ID Number: <strong className="text-slate-950 font-black">{kyc.idNumber}</strong> · Account:{' '}
-                            <strong>{kyc.customerName}</strong> ({kyc.customerPhone || kyc.customerEmail || kyc.uid})
-                          </div>
-                          <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                            Submitted: {new Date(kyc.submittedAt).toLocaleString()}
-                            {kyc.reviewedAt ? ` · Reviewed: ${new Date(kyc.reviewedAt).toLocaleString()}` : ''}
-                          </div>
-                        </div>
-
-                        <span
-                          className={`px-2.5 py-1 rounded-lg font-extrabold text-[11px] uppercase ${
-                            kyc.status === 'Approved'
-                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                              : kyc.status === 'Rejected'
-                              ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                              : 'bg-amber-100 text-amber-900 border border-amber-300'
-                          }`}
-                        >
-                          {kyc.status}
-                        </span>
-                      </div>
-
-                      {kyc.rejectionReason && (
-                        <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 font-semibold">
-                          Rejection Reason: {kyc.rejectionReason}
-                        </div>
-                      )}
-
-                      {kyc.status !== 'Approved' && (
-                        <div className="pt-2 border-t border-slate-100 space-y-2.5">
-                          <input
-                            type="text"
-                            value={kycNoteInputs[kyc.uid] || ''}
-                            onChange={(e) =>
-                              setKycNoteInputs((prev) => ({ ...prev, [kyc.uid]: e.target.value }))
-                            }
-                            placeholder="Optional rejection reason if Front/Back ID photos are unclear..."
-                            className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-900 focus:border-blue-600 outline-hidden"
-                          />
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleApproveKyc(kyc)}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>{isBusy ? 'Approving...' : 'Approve KYC & Unlock PayPal Withdrawals'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleRejectKyc(kyc)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 text-xs font-bold cursor-pointer disabled:opacity-50"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>Reject &amp; Request Clear ID</span>
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* TAB 1: WITHDRAWAL APPROVALS */}
       {consoleTab === 'withdrawals' && (
         <div className="space-y-4">
@@ -3804,7 +3308,7 @@ export const EmployerPortal: React.FC = () => {
                 <span>PayPal Withdrawal Approvals ({pendingWithdrawalsCount} Pending)</span>
               </h2>
               <p className="text-xs text-slate-600">
-                <strong>Approve &amp; Pay</strong> dispatches payouts exclusively via PayPal (REST API v2 Payouts or manual PayPal transaction confirmation). Strict Front &amp; Back National ID KYC is verified prior to withdrawal submission.
+                <strong>Approve &amp; Pay</strong> dispatches payouts exclusively via PayPal (REST API v2 Payouts or manual PayPal transaction confirmation) once customer balance reaches KSh {WITHDRAWAL_THRESHOLD_KES}.
               </p>
             </div>
 
@@ -3826,6 +3330,20 @@ export const EmployerPortal: React.FC = () => {
             </div>
           </div>
 
+          {withdrawalFeedback && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span>{withdrawalFeedback}</span>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           {/* Outbound PayPal Payout Gateway Status */}
           <div className="p-3.5 rounded-2xl border border-blue-200 bg-blue-50/60 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-2">
@@ -3842,7 +3360,7 @@ export const EmployerPortal: React.FC = () => {
                 PayPal Only ({gatewayStatus?.paypal?.mode || 'manual_ready'})
               </span>
               <span className="px-2 py-0.5 rounded-md font-mono text-[11px] font-bold bg-emerald-100 text-emerald-800">
-                Min Withdrawal: KSh 150 + Front/Back ID KYC
+                Min Withdrawal: KSh {WITHDRAWAL_THRESHOLD_KES} (PayPal Only)
               </span>
             </div>
 
@@ -3857,6 +3375,124 @@ export const EmployerPortal: React.FC = () => {
                 <option value="paypal">PayPal REST v2 Payout</option>
                 <option value="manual">Manual PayPal Transfer (Enter TXN Receipt)</option>
               </select>
+            </div>
+          </div>
+
+          {/* Instant Auto-Payout Controls */}
+          <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Zap className={`w-4 h-4 ${autoPayoutEnabled ? 'text-emerald-600' : 'text-slate-400'}`} />
+                  <h3 className="text-sm font-bold text-slate-900">Instant Auto-Payout (Zero-Click PayPal Disbursement)</h3>
+                  <span
+                    className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold ${
+                      gatewayStatus?.autoPayout?.activeReady
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        : autoPayoutEnabled
+                        ? 'bg-amber-100 text-amber-900 border border-amber-200'
+                        : 'bg-slate-100 text-slate-600 border border-slate-200'
+                    }`}
+                  >
+                    {gatewayStatus?.autoPayout?.activeReady
+                      ? `LIVE READY (${gatewayStatus.autoPayout.paypalMode.toUpperCase()})`
+                      : autoPayoutEnabled
+                      ? 'ENABLED · NEEDS PAYPAL API KEYS'
+                      : 'OFF (MANUAL OWNER APPROVAL)'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600">
+                  When active, verified customers with sufficient server balance and a matching locked PayPal email receive their money automatically the moment they withdraw. Any transfer above your safety caps falls back safely to the Owner approval queue below.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={savingAutoPayout}
+                onClick={() => {
+                  const next = !autoPayoutEnabled;
+                  setAutoPayoutEnabled(next);
+                  void handleSaveAutoPayoutSettings(next);
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors disabled:opacity-50 ${
+                  autoPayoutEnabled
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-slate-900 hover:bg-slate-800 text-white'
+                }`}
+              >
+                {savingAutoPayout
+                  ? 'Saving...'
+                  : autoPayoutEnabled
+                  ? 'Instant Auto-Payout: ON'
+                  : 'Turn ON Instant Auto-Payout'}
+              </button>
+            </div>
+
+            {!gatewayStatus?.paypal?.configured && (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+                <strong>PayPal REST API Keys Missing:</strong> Add <code className="font-mono font-bold">PAYPAL_CLIENT_ID</code> and <code className="font-mono font-bold">PAYPAL_CLIENT_SECRET</code> (plus <code className="font-mono font-bold">PAYPAL_MODE=live</code> or <code className="font-mono">sandbox</code>) in AI Studio Secrets. Until added, withdrawals safely stay in the queue below for manual settlement.
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1 items-end">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Max Single Auto-Payout (KES)
+                </label>
+                <input
+                  type="number"
+                  min={WITHDRAWAL_THRESHOLD_KES}
+                  max={250000}
+                  step={50}
+                  value={autoPayoutMaxSingleKes}
+                  onChange={(e) => setAutoPayoutMaxSingleKes(e.target.value)}
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 font-mono text-xs text-slate-900 focus:border-blue-600 outline-hidden"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Daily Auto-Payout Cap (KES)
+                </label>
+                <input
+                  type="number"
+                  min={WITHDRAWAL_THRESHOLD_KES}
+                  max={1000000}
+                  step={100}
+                  value={autoPayoutMaxDailyKes}
+                  onChange={(e) => setAutoPayoutMaxDailyKes(e.target.value)}
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 font-mono text-xs text-slate-900 focus:border-blue-600 outline-hidden"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoPayoutRequireLocked}
+                    onChange={(e) => setAutoPayoutRequireLocked(e.target.checked)}
+                    className="rounded border-slate-300 text-blue-600"
+                  />
+                  <span>Require Locked PayPal Email</span>
+                </label>
+                <div className="text-[11px] font-mono text-slate-500">
+                  Today: <strong>{gatewayStatus?.autoPayout?.todayCount ?? 0}</strong> sent ·{' '}
+                  <strong>KES {(gatewayStatus?.autoPayout?.todayAmountKes ?? 0).toLocaleString()}</strong> /{' '}
+                  {(gatewayStatus?.autoPayout?.maxDailyKes ?? 25000).toLocaleString()}
+                </div>
+              </div>
+
+              <div className="flex sm:justify-end">
+                <button
+                  type="button"
+                  disabled={savingAutoPayout}
+                  onClick={() => void handleSaveAutoPayoutSettings()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{savingAutoPayout ? 'Saving...' : 'Save Safety Limits'}</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -4502,14 +4138,14 @@ export const EmployerPortal: React.FC = () => {
           <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div className="text-emerald-950">
               <strong className="font-bold">Owner Ban Recovery:</strong> Accidentally banned an admin or verified phone number? Enter the mobile number (e.g.{' '}
-              <span className="font-mono font-bold">0712727558</span>) to restore access immediately.
+              <span className="font-mono font-bold">+2547XXXXXXXX</span>) to restore access immediately.
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <input
                 type="text"
                 value={unbanPhoneInput}
                 onChange={(e) => setUnbanPhoneInput(e.target.value)}
-                placeholder="0712727558"
+                placeholder="+2547XXXXXXXX"
                 className="w-40 px-3 py-1.5 rounded-lg border border-emerald-300 bg-white text-slate-900 font-mono text-xs focus:border-emerald-600 outline-hidden"
               />
               <button
@@ -4944,7 +4580,7 @@ export const EmployerPortal: React.FC = () => {
                                 </div>
                                 <div>
                                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                                    Partner Referrals Count (20% Commission)
+                                    Partner Referrals Count ({REFERRAL_BONUS_KES} KSh Bonus / Referral)
                                   </label>
                                   <input
                                     type="number"
@@ -5088,19 +4724,14 @@ export const EmployerPortal: React.FC = () => {
                         type="button"
                         disabled={processingTicketId === ticket.id}
                         onClick={async () => {
-                          const token = await getFreshToken();
-                          if (!token) return;
                           setProcessingTicketId(ticket.id);
                           try {
                             const nextStatus = ticket.status === 'Open' ? 'Resolved' : 'Open';
-                            const res = await fetch(
+                            const res = await ownerFetch(
                               `/api/owner/support-tickets/${encodeURIComponent(ticket.id)}`,
                               {
                                 method: 'PATCH',
-                                headers: {
-                                  'Content-Type': 'application/json',
-                                  Authorization: `Bearer ${token}`,
-                                },
+                                headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({ status: nextStatus }),
                               }
                             );
@@ -5109,7 +4740,11 @@ export const EmployerPortal: React.FC = () => {
                               setSupportTickets((prev) =>
                                 prev.map((t) => (t.id === ticket.id ? data.ticket : t))
                               );
+                            } else {
+                              setErrorMsg(data?.error || 'Could not update support ticket.');
                             }
+                          } catch (err: any) {
+                            setErrorMsg(err?.message || 'Error updating support ticket.');
                           } finally {
                             setProcessingTicketId(null);
                           }
@@ -5408,7 +5043,7 @@ export const EmployerPortal: React.FC = () => {
                 <span>Real-Time Admin Email Notifications &amp; Serverless SMTP Trigger</span>
               </h2>
               <p className="text-xs text-slate-600 mt-0.5">
-                Automatically emails <strong>{adminAlertEmail}</strong> whenever new customers register, high-reward tasks launch, Front &amp; Back National ID KYC submissions arrive, PayPal withdrawals are requested, or support tickets open.
+                Automatically emails <strong>{adminAlertEmail}</strong> whenever new customers register, high-reward tasks launch, PayPal withdrawals are requested, investment deposits arrive, brand campaigns are created, or support tickets open.
               </p>
             </div>
 
@@ -5486,12 +5121,11 @@ export const EmployerPortal: React.FC = () => {
                     [
                       { key: 'new_registration', label: 'New Customer Registrations' },
                       { key: 'high_reward_task', label: 'High-Reward Task Published' },
-                      { key: 'kyc_submitted', label: 'National ID KYC (Front & Back)' },
                       { key: 'withdrawal_requested', label: 'PayPal Withdrawals' },
                       { key: 'investment_deposit', label: 'Investment Deposits' },
                       { key: 'support_ticket', label: 'Customer Support Tickets' },
-                      { key: 'ppv_status_uploaded', label: 'Free PPV Status Uploads' },
                       { key: 'auction_activity', label: 'Live Auction Listings' },
+                      { key: 'brand_campaign_event', label: 'Global Brand Sponsorships (15% Fee)' },
                     ] as const
                   ).map((item) => (
                     <label
@@ -5617,17 +5251,17 @@ export const EmployerPortal: React.FC = () => {
         </div>
       )}
 
-      {/* TAB: PAYPAL INTERNATIONAL CHECKOUT & ZAPIER AUTOMATION WORKFLOWS */}
-      {consoleTab === 'paypal-zapier' && (
+      {/* TAB: PAYPAL INTERNATIONAL CHECKOUT */}
+      {consoleTab === 'paypal' && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Globe className="w-4 h-4 text-sky-700" />
-                <span>PayPal (International Buyers) &amp; Zapier Automation Workflows</span>
+                <span>PayPal (International Buyers &amp; Payouts)</span>
               </h2>
               <p className="text-xs text-slate-600 mt-0.5">
-                Accept international USD payments via PayPal checkout links &amp; HTML buttons, and automate receipts with Zapier + Google AI Studio workflows.
+                Accept international USD payments via PayPal checkout links &amp; HTML buttons, and manage your PayPal business account.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
@@ -5640,15 +5274,6 @@ export const EmployerPortal: React.FC = () => {
               >
                 {paypalRestReady ? 'PayPal REST API v2 Ready' : 'PayPal Direct Checkout & PayPal.Me Ready'}
               </span>
-              <span
-                className={`px-3 py-1.5 rounded-xl border ${
-                  zapierWebhookUrl
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                    : 'bg-amber-50 border-amber-300 text-amber-900'
-                }`}
-              >
-                {zapierWebhookUrl ? 'Zapier Outbound Active' : 'Add Zapier Catch Hook'}
-              </span>
             </div>
           </div>
 
@@ -5660,13 +5285,13 @@ export const EmployerPortal: React.FC = () => {
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Left: Non-secret PayPal & Zapier Configuration */}
+            {/* Left: Non-secret PayPal Configuration */}
             <form
-              onSubmit={handleSavePayPalZapier}
+              onSubmit={handleSavePayPalConfig}
               className="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900">1. PayPal Account &amp; Zapier Catch Hook</h3>
+                <h3 className="text-sm font-bold text-slate-900">1. PayPal Account Settings</h3>
                 <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
                   <input
                     type="checkbox"
@@ -5706,56 +5331,22 @@ export const EmployerPortal: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Environment Mode
-                  </label>
-                  <select
-                    value={paypalMode}
-                    onChange={(e) => setPaypalMode(e.target.value === 'sandbox' ? 'sandbox' : 'live')}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white font-semibold text-slate-900"
-                  >
-                    <option value="live">Live (Production)</option>
-                    <option value="sandbox">Sandbox (Testing)</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Zapier Outbound Catch Hook URL (Optional)
-                  </label>
-                  <input
-                    type="url"
-                    value={zapierWebhookUrl}
-                    onChange={(e) => setZapierWebhookUrl(e.target.value)}
-                    placeholder="https://hooks.zapier.com/hooks/catch/..."
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white font-mono text-slate-900"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Environment Mode
+                </label>
+                <select
+                  value={paypalMode}
+                  onChange={(e) => setPaypalMode(e.target.value === 'sandbox' ? 'sandbox' : 'live')}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white font-semibold text-slate-900"
+                >
+                  <option value="live">Live (Production)</option>
+                  <option value="sandbox">Sandbox (Testing)</option>
+                </select>
               </div>
 
-              <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2 text-[11px]">
-                <div className="font-bold text-slate-800 flex items-center justify-between gap-2">
-                  <span>Inbound Zapier → Google AI Studio Webhook Endpoint:</span>
-                  {inboundZapierUrl && (
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyPayPalValue('inbound-zap', inboundZapierUrl)}
-                      className="inline-flex items-center gap-1 text-sky-700 font-bold hover:underline cursor-pointer"
-                    >
-                      {copiedPayPalField === 'inbound-zap' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                      <span>{copiedPayPalField === 'inbound-zap' ? 'Copied' : 'Copy Endpoint'}</span>
-                    </button>
-                  )}
-                </div>
-                <code className="block p-2 rounded-lg bg-slate-50 border border-slate-200 font-mono text-slate-900 break-all">
-                  {inboundZapierUrl && !/run\.app/i.test(inboundZapierUrl)
-                    ? inboundZapierUrl
-                    : `${CANONICAL_PLATFORM_ORIGIN}/api/paypal/zapier-webhook`}
-                </code>
-                <p className="text-slate-600 leading-relaxed">
-                  In Zapier, connect <strong>PayPal (New Sale / IPN)</strong> → <strong>Webhooks by Zapier (POST)</strong> to this URL. Optional API keys (<code className="bg-slate-100 px-1 rounded">PAYPAL_CLIENT_ID</code>, <code className="bg-slate-100 px-1 rounded">PAYPAL_CLIENT_SECRET</code>, <code className="bg-slate-100 px-1 rounded">ZAPIER_WEBHOOK_SECRET</code>) stay encrypted in server environment secrets.
-                </p>
+              <div className="p-3 rounded-xl bg-white border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
+                Optional PayPal REST API keys (<code className="bg-slate-100 px-1 rounded">PAYPAL_CLIENT_ID</code>, <code className="bg-slate-100 px-1 rounded">PAYPAL_CLIENT_SECRET</code>) stay encrypted in server environment secrets.
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -5764,16 +5355,7 @@ export const EmployerPortal: React.FC = () => {
                   disabled={paypalSaving}
                   className="flex-1 py-2.5 px-4 bg-sky-700 hover:bg-sky-800 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-60"
                 >
-                  {paypalSaving ? 'Saving Settings...' : 'Save PayPal & Zapier Settings'}
-                </button>
-                <button
-                  type="button"
-                  disabled={paypalTestingZapier}
-                  onClick={handleTestZapierWorkflow}
-                  className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{paypalTestingZapier ? 'Testing...' : 'Send Test Zapier Webhook'}</span>
+                  {paypalSaving ? 'Saving Settings...' : 'Save PayPal Settings'}
                 </button>
               </div>
             </form>
@@ -5792,7 +5374,7 @@ export const EmployerPortal: React.FC = () => {
 
               <div className="flex flex-wrap gap-1.5 text-[11px]">
                 {[
-                  { label: 'Client Escrow ($10.00)', item: 'Enterprise Task Escrow Deposit', usd: '10.00', pkg: 'escrow' },
+                  { label: 'Client Funding ($10.00)', item: 'Enterprise Task Campaign Funding', usd: '10.00', pkg: 'task-funding' },
                   { label: 'Merchant Campaign ($25.00)', item: 'Custom Survey & Creator Campaign Funding', usd: '25.00', pkg: 'campaign' },
                   { label: 'Growth Pool ($2.00)', item: 'Growth Pool Deposit via PayPal', usd: '2.00', pkg: 'pool' },
                   { label: 'Auction Settlement ($15.00)', item: 'Community Auction Product Purchase', usd: '15.00', pkg: 'auction' },
@@ -5905,7 +5487,7 @@ export const EmployerPortal: React.FC = () => {
             </form>
           </div>
 
-          {/* Bottom: Generated Links History & Zapier Automation Event Logs */}
+          {/* Bottom: Generated Links History & PayPal Webhook Event Logs */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="border border-slate-200 rounded-2xl bg-white overflow-hidden">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
@@ -5963,7 +5545,7 @@ export const EmployerPortal: React.FC = () => {
             <div className="border border-slate-200 rounded-2xl bg-white overflow-hidden">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                 <h4 className="text-xs font-bold text-slate-800">
-                  PayPal &amp; Zapier Workflow Automation Logs ({zapierLogs.length})
+                  PayPal Webhook Event Logs ({paypalWebhookLogs.length})
                 </h4>
                 <button
                   type="button"
@@ -5973,42 +5555,40 @@ export const EmployerPortal: React.FC = () => {
                   Refresh
                 </button>
               </div>
-              {zapierLogs.length === 0 ? (
+              {paypalWebhookLogs.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500">
-                  No Zapier or PayPal webhook events logged yet.
+                  No PayPal webhook events logged yet.
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
-                  {zapierLogs.map((zlog) => (
-                    <div key={zlog.id} className="p-3 text-[11px] flex items-start justify-between gap-2">
+                  {paypalWebhookLogs.map((plog) => (
+                    <div key={plog.id} className="p-3 text-[11px] flex items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0">
                         <div className="font-bold text-slate-900">
                           <span className="uppercase font-mono text-[10px] text-sky-700 mr-1.5">
-                            [{zlog.direction}]
+                            [{plog.direction}]
                           </span>
-                          {zlog.event}
-                          {zlog.amountUsd !== undefined && (
+                          {plog.event}
+                          {plog.amountUsd !== undefined && (
                             <span className="ml-1.5 font-mono text-emerald-700">
-                              (${Number(zlog.amountUsd).toFixed(2)} USD)
+                              (${Number(plog.amountUsd).toFixed(2)} USD)
                             </span>
                           )}
                         </div>
-                        <div className="text-slate-600 break-words">{zlog.detail}</div>
+                        <div className="text-slate-600 break-words">{plog.detail}</div>
                         <div className="text-[10px] font-mono text-slate-500">
-                          {zlog.transactionId ? `${zlog.transactionId} · ` : ''}
-                          {new Date(zlog.createdAt).toLocaleString()}
+                          {plog.transactionId ? `${plog.transactionId} · ` : ''}
+                          {new Date(plog.createdAt).toLocaleString()}
                         </div>
                       </div>
                       <span
                         className={`px-2 py-0.5 rounded-md font-bold text-[10px] shrink-0 ${
-                          zlog.status === 'Sent' || zlog.status === 'Received'
+                          plog.status === 'Received'
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : zlog.status === 'Failed'
-                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                            : 'bg-slate-100 text-slate-600 border border-slate-200'
+                            : 'bg-rose-50 text-rose-700 border border-rose-200'
                         }`}
                       >
-                        {zlog.status}
+                        {plog.status}
                       </span>
                     </div>
                   ))}
@@ -6059,7 +5639,7 @@ export const EmployerPortal: React.FC = () => {
                   <div className="pb-1">
                     <h3 className="text-lg sm:text-xl font-extrabold text-slate-900">Gideon Global Tasks</h3>
                     <p className="text-xs text-slate-600">
-                      1 verified task drops daily at 8:00 AM EAT. Merchant-set rewards &amp; KES 150+ PayPal payouts.
+                      All tasks are 100% free &amp; unlocked 24/7. Fixed {REFERRAL_BONUS_KES} KSh referral bonus &amp; KES {WITHDRAWAL_THRESHOLD_KES}+ PayPal payouts.
                     </p>
                   </div>
                 </div>
@@ -6153,7 +5733,7 @@ export const EmployerPortal: React.FC = () => {
                     onClick={() =>
                       void handleCopyPayPalValue(
                         'fb-bio',
-                        '1 daily task at 8:00 AM EAT. Merchant-set rewards & KES 150+ PayPal payouts after ID KYC.'
+                        `All tasks 100% free 24/7! Fixed ${REFERRAL_BONUS_KES} KSh/referral & KES ${WITHDRAWAL_THRESHOLD_KES}+ PayPal payouts.`
                       )
                     }
                     className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline cursor-pointer"
@@ -6163,7 +5743,7 @@ export const EmployerPortal: React.FC = () => {
                   </button>
                 </div>
                 <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 leading-relaxed">
-                  1 daily task at 8:00 AM EAT. Merchant-set rewards &amp; KES 150+ PayPal payouts after ID KYC.
+                  All tasks 100% free 24/7! Fixed {REFERRAL_BONUS_KES} KSh/referral &amp; KES {WITHDRAWAL_THRESHOLD_KES}+ PayPal payouts.
                 </div>
               </div>
 
@@ -6175,7 +5755,7 @@ export const EmployerPortal: React.FC = () => {
                     onClick={() =>
                       void handleCopyPayPalValue(
                         'fb-about',
-                        'Gideon Global Tasks is an East Africa & international crowdsourced digital work marketplace. Access is 100% free (no Worker Pass required) with 1 verified task dropped daily at 8:00 AM EAT and rewards set per task and merchant budget. Withdrawals start from KES 150 via PayPal after uploading clear Front & Back photos of your National ID.'
+                        `Gideon Global Tasks is an East Africa & international crowdsourced digital work and global brand sponsorship marketplace. All tasks are 100% free and unlocked 24/7 (zero Worker Pass or daily limit) with rewards set per task and merchant budget, plus a fixed ${REFERRAL_BONUS_KES} shillings bonus per verified referral. Withdrawals start from KES ${WITHDRAWAL_THRESHOLD_KES} directly via PayPal.`
                       )
                     }
                     className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline cursor-pointer"
@@ -6185,7 +5765,7 @@ export const EmployerPortal: React.FC = () => {
                   </button>
                 </div>
                 <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-700 leading-relaxed">
-                  Gideon Global Tasks is an East Africa &amp; international crowdsourced digital work marketplace. Access is 100% free (no Worker Pass required) with 1 verified task dropped daily at 8:00 AM EAT and rewards set per task and merchant budget. Withdrawals start from KES 150 via PayPal after uploading clear Front &amp; Back photos of your National ID.
+                  Gideon Global Tasks is an East Africa &amp; international crowdsourced digital work and global brand sponsorship marketplace. All tasks are 100% free and unlocked 24/7 (zero Worker Pass or daily limit) with rewards set per task and merchant budget, plus a fixed {REFERRAL_BONUS_KES} shillings bonus per verified referral. Withdrawals start from KES {WITHDRAWAL_THRESHOLD_KES} directly via PayPal.
                 </div>
               </div>
             </div>
@@ -6198,7 +5778,7 @@ export const EmployerPortal: React.FC = () => {
                   onClick={() =>
                     void handleCopyPayPalValue(
                       'fb-post',
-                      `Welcome to the official Facebook page for Gideon Global Tasks!\n\nWe connect hardworking digital contributors across East Africa and global merchants through simple, verifiable online tasks you can complete right from your smartphone or computer.\n\nHow You Can Earn on Gideon Global Tasks:\n- Daily 8:00 AM EAT Task Drop: Access is 100% free with no Worker Pass fees. One task drops every day at exactly 8:00 AM EAT — keep time and complete it while spots remain! Task rewards depend on the task type and merchant budget.\n- Free Pay-Per-View (PPV) Status Feed: Upload your own original photos or funny short videos at zero cost and earn 5 shillings per verified view, automatically settled to your wallet after 24 hours.\n- 20% Partner Referrals: Share tasks or invite colleagues using your referral link to earn commissions on verified activity.\n- Growth Pools & Auctions: Explore live community product auctions and verified short-term yield pools.\n\nTrusted PayPal Payouts & KYC:\nWithdrawals start from just KES 150 exclusively via PayPal, subject to strict National ID KYC (upload clear Front & Back photos of your country's National ID in My Account).\n\nGet Started Today:\n${CANONICAL_PLATFORM_URL}\n\nSupport: nigideon36@gmail.com | +254 712 727 558`
+                      `Welcome to the official Facebook page for Gideon Global Tasks!\n\nWe connect hardworking digital contributors across East Africa and global brands through simple, verifiable online tasks and creator sponsorships.\n\nHow You Can Earn on Gideon Global Tasks:\n- Free 24/7 Open-Access Tasks: All tasks are 100% free and unlocked around the clock with no daily drop cap and no Worker Pass fees. Task rewards depend on the task type and merchant budget.\n- Global Brand Sponsors: Apply for paid creator sponsorships from global brands worldwide.\n- Fixed ${REFERRAL_BONUS_KES} Shillings Per Referral: Share tasks or invite colleagues using your referral link to earn a fixed ${REFERRAL_BONUS_KES} KSh bonus for every verified referral.\n- Growth Pools & Live Auctions: Explore live community product auctions (zero escrow deposit) and short-term yield pools.\n\nFast PayPal Payouts:\nWithdrawals start from KES ${WITHDRAWAL_THRESHOLD_KES} directly to your verified PayPal email.\n\nGet Started Today:\n${CANONICAL_PLATFORM_URL}\n\n24/7 Support Desk & Live AI Helpdesk: ${CANONICAL_PLATFORM_URL}/contact`
                     )
                   }
                   className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline cursor-pointer"
@@ -6210,21 +5790,21 @@ export const EmployerPortal: React.FC = () => {
               <pre className="p-3.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 font-sans whitespace-pre-wrap leading-relaxed max-h-64 overflow-y-auto">
 {`Welcome to the official Facebook page for Gideon Global Tasks!
 
-We connect hardworking digital contributors across East Africa and global merchants through simple, verifiable online tasks you can complete right from your smartphone or computer.
+We connect hardworking digital contributors across East Africa and global brands through simple, verifiable online tasks and creator sponsorships.
 
 How You Can Earn on Gideon Global Tasks:
-- Daily 8:00 AM EAT Task Drop: Access is 100% free with no Worker Pass fees. One task drops every day at exactly 8:00 AM EAT — keep time and complete it while spots remain! Task rewards depend on the task type and merchant budget.
-- Free Pay-Per-View (PPV) Status Feed: Upload your own original photos or funny short videos at zero cost and earn 5 shillings per verified view, automatically settled to your wallet after 24 hours.
-- 20% Partner Referrals: Share tasks or invite colleagues using your referral link to earn commissions on verified activity.
-- Growth Pools & Auctions: Explore live community product auctions and verified short-term yield pools.
+- Free 24/7 Open-Access Tasks: All tasks are 100% free and unlocked around the clock with no daily drop cap and no Worker Pass fees. Task rewards depend on the task type and merchant budget.
+- Global Brand Sponsors: Apply for paid creator sponsorships from global brands worldwide.
+- Fixed ${REFERRAL_BONUS_KES} Shillings Per Referral: Share tasks or invite colleagues using your referral link to earn a fixed ${REFERRAL_BONUS_KES} KSh bonus for every verified referral.
+- Growth Pools & Live Auctions: Explore live community product auctions (zero escrow deposit) and short-term yield pools.
 
-Trusted PayPal Payouts & KYC:
-Withdrawals start from just KES 150 exclusively via PayPal, subject to strict National ID KYC (upload clear Front & Back photos of your country's National ID in My Account).
+Fast PayPal Payouts:
+Withdrawals start from KES ${WITHDRAWAL_THRESHOLD_KES} directly to your verified PayPal email.
 
 Get Started Today:
 ${CANONICAL_PLATFORM_URL}
 
-Support: nigideon36@gmail.com | +254 712 727 558`}
+24/7 Support Desk & Live AI Helpdesk: ${CANONICAL_PLATFORM_URL}/contact`}
               </pre>
             </div>
           </div>
@@ -6287,7 +5867,7 @@ Support: nigideon36@gmail.com | +254 712 727 558`}
                     onClick={() =>
                       void handleCopyPayPalValue(
                         'today-promo-post',
-                        `Earn Online Every Day with Gideon Global Tasks — 100% Free to Join (Zero Worker Pass Fees)!\n\nLooking for transparent digital work, creator rewards, and protected online trading across East Africa & globally? Join Gideon Global Tasks today:\n\n1. Daily 8:00 AM EAT Task Drop\nOne verified task drops daily at exactly 8:00 AM EAT — keep time and tap "Open Task" as soon as the live countdown hits zero! Task rewards depend on the specific task and sponsoring merchant budget.\n\n2. Free Pay-Per-View (PPV) Status Feed\nPost your own original photos or short comedy clips for free and earn 5 Shillings per verified view, automatically credited to your wallet after 24 hours.\n\n3. Escrow-Protected Real Auctions (50% Deposit)\nBid or auction real physical items with confidence — every auction requires a mandatory 50% PayPal escrow deposit first to protect both buyers and sellers.\n\n4. Growth Pools (From KES 50) & 20% Partner Referrals\nParticipate in short-term growth pools starting from KES 50 and earn 20% recurring commission from every referred contributor.\n\n5. Fast PayPal Payouts from KES 150 + Strict KYC\nWithdraw your earnings exclusively via PayPal starting from just 150 Shillings (KES 150) once your account completes strict Front & Back National ID KYC verification.\n\nStart earning now:\n${CANONICAL_PLATFORM_URL}\n\nSupport: nigideon36@gmail.com | Call: +254 712 727 558 | WhatsApp: 0785909543`
+                        `Earn Online Every Day with Gideon Global Tasks — All Tasks 100% Free & Open 24/7!\n\nLooking for transparent digital work, creator brand sponsorships, and local trading across East Africa & globally? Join Gideon Global Tasks today:\n\n1. Free 24/7 Open-Access Tasks (No Daily Limit)\nEvery task on the marketplace is 100% free and unlocked anytime — zero daily drop restrictions and zero Worker Pass fees! Task rewards depend on the specific task and sponsoring merchant budget.\n\n2. Global Brand Sponsors Portal\nGlobal brands post paid sponsorships directly and creators worldwide can apply for paid campaign collaborations.\n\n3. Live Community Product Auctions (Direct Bidding)\nList real physical items, place live bids, or Buy Now directly with verified member accounts.\n\n4. Growth Pools (From KES 50) & Fixed ${REFERRAL_BONUS_KES} KSh Referrals\nParticipate in short-term growth pools starting from KES 50 and earn a fixed ${REFERRAL_BONUS_KES} shillings (${REFERRAL_BONUS_KES} KSh) bonus for every verified referred contributor.\n\n5. Fast PayPal Payouts from KES ${WITHDRAWAL_THRESHOLD_KES}\nWithdraw your earnings directly via PayPal starting from ${WITHDRAWAL_THRESHOLD_KES} Shillings (KES ${WITHDRAWAL_THRESHOLD_KES}) with zero ID KYC waiting period.\n\nStart earning now:\n${CANONICAL_PLATFORM_URL}\n\n24/7 Support Desk & Live AI Helpdesk: ${CANONICAL_PLATFORM_URL}/contact`
                       )
                     }
                     className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline cursor-pointer"
@@ -6301,29 +5881,29 @@ Support: nigideon36@gmail.com | +254 712 727 558`}
                   </button>
                 </div>
                 <pre className="p-3.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 font-sans whitespace-pre-wrap leading-relaxed max-h-80 overflow-y-auto">
-{`Earn Online Every Day with Gideon Global Tasks — 100% Free to Join (Zero Worker Pass Fees)!
+{`Earn Online Every Day with Gideon Global Tasks — All Tasks 100% Free & Open 24/7!
 
-Looking for transparent digital work, creator rewards, and protected online trading across East Africa & globally? Join Gideon Global Tasks today:
+Looking for transparent digital work, creator brand sponsorships, and local trading across East Africa & globally? Join Gideon Global Tasks today:
 
-1. Daily 8:00 AM EAT Task Drop
-One verified task drops daily at exactly 8:00 AM EAT — keep time and tap "Open Task" as soon as the live countdown hits zero! Task rewards depend on the specific task and sponsoring merchant budget.
+1. Free 24/7 Open-Access Tasks (No Daily Limit)
+Every task on the marketplace is 100% free and unlocked anytime — zero daily drop restrictions and zero Worker Pass fees! Task rewards depend on the specific task and sponsoring merchant budget.
 
-2. Free Pay-Per-View (PPV) Status Feed
-Post your own original photos or short comedy clips for free and earn 5 Shillings per verified view, automatically credited to your wallet after 24 hours.
+2. Global Brand Sponsors Portal
+Global brands post paid sponsorships directly and creators worldwide can apply for paid campaign collaborations.
 
-3. Escrow-Protected Real Auctions (50% Deposit)
-Bid or auction real physical items with confidence — every auction requires a mandatory 50% PayPal escrow deposit first to protect both buyers and sellers.
+3. Live Community Product Auctions (Direct Bidding)
+List real physical items, place live bids, or Buy Now directly with verified member accounts.
 
-4. Growth Pools (From KES 50) & 20% Partner Referrals
-Participate in short-term growth pools starting from KES 50 and earn 20% recurring commission from every referred contributor.
+4. Growth Pools (From KES 50) & Fixed ${REFERRAL_BONUS_KES} KSh Referrals
+Participate in short-term growth pools starting from KES 50 and earn a fixed ${REFERRAL_BONUS_KES} shillings (${REFERRAL_BONUS_KES} KSh) bonus for every verified referred contributor.
 
-5. Fast PayPal Payouts from KES 150 + Strict KYC
-Withdraw your earnings exclusively via PayPal starting from just 150 Shillings (KES 150) once your account completes strict Front & Back National ID KYC verification.
+5. Fast PayPal Payouts from KES ${WITHDRAWAL_THRESHOLD_KES}
+Withdraw your earnings directly via PayPal starting from ${WITHDRAWAL_THRESHOLD_KES} Shillings (KES ${WITHDRAWAL_THRESHOLD_KES}) with zero ID KYC waiting period.
 
 Start earning now:
 ${CANONICAL_PLATFORM_URL}
 
-Support: nigideon36@gmail.com | Call: +254 712 727 558 | WhatsApp: 0785909543`}
+24/7 Support Desk & Live AI Helpdesk: ${CANONICAL_PLATFORM_URL}/contact`}
                 </pre>
               </div>
             </div>
@@ -6331,47 +5911,98 @@ Support: nigideon36@gmail.com | Call: +254 712 727 558 | WhatsApp: 0785909543`}
         </div>
       )}
 
-      {/* Full National ID KYC Front & Back Viewer Modal */}
-      {previewKyc && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs"
-          onClick={() => setPreviewKyc(null)}
-        >
-          <div
-            className="bg-white rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl border border-slate-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="text-xs font-bold text-slate-900">
-                {previewKyc.idDocumentName} ({previewKyc.countryCode}) · {previewKyc.fullNameOnId} · ID: <span className="font-mono">{previewKyc.idNumber}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewKyc(null)}
-                className="p-1 text-slate-500 hover:text-slate-900 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      {/* TAB: GLOBAL BRAND SPONSORS & 15% PAYPAL COMMISSIONS */}
+      {consoleTab === 'brand-campaigns' && (
+        <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <strong className="font-extrabold text-slate-950">Global Brand Sponsorships &amp; 15% PayPal Commissions</strong>
+              <p className="text-slate-600">
+                Brands worldwide post campaigns and settle <strong>15% directly to {paypalEmail || 'Configured Owner PayPal'}</strong> via PayPal upon creator payment approval.
+              </p>
             </div>
-            <div className="p-4 bg-slate-900 grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[75vh] overflow-auto">
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-slate-300 uppercase">Front of {previewKyc.idDocumentName}</div>
-                <img
-                  src={previewKyc.frontImageDataUrl}
-                  alt={`Front ID ${previewKyc.idNumber}`}
-                  className="w-full max-h-[60vh] object-contain rounded-lg bg-slate-800"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-slate-300 uppercase">Back of {previewKyc.idDocumentName}</div>
-                <img
-                  src={previewKyc.backImageDataUrl}
-                  alt={`Back ID ${previewKyc.idNumber}`}
-                  className="w-full max-h-[60vh] object-contain rounded-lg bg-slate-800"
-                />
-              </div>
+            <div className="font-mono font-bold text-slate-900 whitespace-nowrap">
+              Settled: ${(ownerBrandSummary?.settledCommissionsUsd ?? 0).toFixed(2)} USD · Pending: ${(ownerBrandSummary?.pendingCommissionsUsd ?? 0).toFixed(2)} USD
             </div>
           </div>
+
+          {brandFeedback && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold">
+              {brandFeedback}
+            </div>
+          )}
+
+          {ownerBrandCampaigns.length === 0 ? (
+            <div className="py-10 text-center bg-slate-50 border border-slate-200 rounded-2xl text-xs text-slate-500">
+              No global brand campaigns posted yet. Share the Brand Sponsors posting portal link to onboard paying brands.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {ownerBrandCampaigns.map((camp) => (
+                <div key={camp.id} className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-extrabold text-slate-950 text-sm">{camp.brandName}</span>{' '}
+                      <span className="font-mono text-slate-500">({camp.id} · {camp.regionScope})</span>
+                      <div className="text-slate-700 font-semibold">{camp.title}</div>
+                      <div className="font-mono text-[11px] text-slate-500">
+                        Contact: {camp.brandContactEmail} · Brand PayPal: {camp.brandPayPalEmail} · Payout: ${Number(camp.creatorPayoutUsd).toFixed(2)} USD (15% Fee: ${Number(camp.ownerCommissionPerApprovalUsd).toFixed(2)} USD)
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={brandActionBusyId === camp.id}
+                      onClick={() => void handleOwnerDeleteBrandCampaign(camp.id)}
+                      className="px-3 py-1.5 border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-lg font-bold cursor-pointer"
+                    >
+                      Remove Campaign
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {ownerBrandApps.length > 0 && (
+            <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3 text-xs">
+              <div className="font-extrabold text-slate-950 text-sm">Creator Applications &amp; 15% PayPal Settlements</div>
+              <div className="divide-y divide-slate-200">
+                {ownerBrandApps.map((app) => (
+                  <div key={app.id} className="py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-slate-900">
+                        {app.creatorName} ({app.socialPlatform} · {app.socialHandle}) — {app.status}
+                      </div>
+                      <div className="font-mono text-[11px] text-slate-600">
+                        App {app.id} · Commission (15%): <strong className="text-emerald-700">${Number(app.ownerCommissionUsd).toFixed(2)} USD</strong> · Commission Status: <strong>{app.commissionStatus}</strong>
+                        {app.commissionPaypalTxnId ? ` · TXN: ${app.commissionPaypalTxnId}` : ''}
+                      </div>
+                    </div>
+                    {app.commissionStatus !== 'Paid to Platform' &&
+                      app.commissionStatus !== 'Paid to nigideon36@gmail.com' && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <input
+                          type="text"
+                          value={brandTxnInputs[app.id] || ''}
+                          onChange={(e) => setBrandTxnInputs((prev) => ({ ...prev, [app.id]: e.target.value }))}
+                          placeholder="PayPal TXN ID"
+                          className="px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono w-36"
+                        />
+                        <button
+                          type="button"
+                          disabled={brandActionBusyId === app.id || !(brandTxnInputs[app.id] || '').trim()}
+                          onClick={() => void handleOwnerVerifyBrandCommission(app.id)}
+                          className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-lg font-bold cursor-pointer"
+                        >
+                          Confirm 15% Paid
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

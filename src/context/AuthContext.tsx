@@ -94,7 +94,7 @@ interface AuthContextType {
   clearRememberedAccount: () => void;
   idToken: string | null;
   activeToken: string | null;
-  getFreshToken: () => Promise<string | null>;
+  getFreshToken: (options?: { forceRefresh?: boolean; firebaseOnly?: boolean }) => Promise<string | null>;
   loading: boolean;
   isOwner: boolean;
   isAuthenticated: boolean;
@@ -284,20 +284,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const activeToken = idToken || customerToken;
   const isAuthenticated = Boolean(user || customerProfile);
 
-  const getFreshToken = useCallback(async (): Promise<string | null> => {
-    if (auth.currentUser) {
-      try {
-        const fresh = await auth.currentUser.getIdToken();
-        if (fresh) {
-          setIdToken(fresh);
-          return fresh;
+  const getFreshToken = useCallback(
+    async (options?: { forceRefresh?: boolean; firebaseOnly?: boolean }): Promise<string | null> => {
+      if (auth.currentUser) {
+        try {
+          const fresh = await auth.currentUser.getIdToken(Boolean(options?.forceRefresh));
+          if (fresh) {
+            setIdToken(fresh);
+            return fresh;
+          }
+        } catch {
+          if (options?.firebaseOnly) {
+            return idToken || null;
+          }
         }
-      } catch {
-        // fallback to stored token
       }
-    }
-    return idToken || customerToken || null;
-  }, [idToken, customerToken]);
+      if (options?.firebaseOnly) {
+        return idToken || null;
+      }
+      return idToken || customerToken || null;
+    },
+    [idToken, customerToken]
+  );
 
   const persistCustomerToDurableStores = useCallback(
     async (
@@ -516,6 +524,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const savedCountry = (() => {
             try { return localStorage.getItem('gideon_ea_country_v1') || localStorage.getItem('gideon_ea_country') || ''; } catch { return ''; }
           })();
+          const pendingRefCode = (() => {
+            try { return localStorage.getItem('gideon_pending_ref_code_v1') || ''; } catch { return ''; }
+          })();
 
           fetch('/api/auth/sync', {
             method: 'POST',
@@ -527,9 +538,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             body: JSON.stringify({
               email: currentUser.email,
               displayName: firestoreAcct?.displayName || cachedBackup?.displayName || savedUserDocName || currentUser.displayName,
-              countryCode: firestoreAcct?.countryCode || cachedBackup?.countryCode || savedCountry || undefined
+              countryCode: firestoreAcct?.countryCode || cachedBackup?.countryCode || savedCountry || undefined,
+              ...(pendingRefCode ? { referralCode: pendingRefCode } : {}),
             })
-          }).catch((err) => console.warn('Database user sync deferred (network):', err));
+          })
+            .then((syncRes) => {
+              if (syncRes.ok && pendingRefCode) {
+                try { localStorage.removeItem('gideon_pending_ref_code_v1'); } catch {}
+              }
+            })
+            .catch((err) => console.warn('Database user sync deferred (network):', err));
 
           // Fetch server profile & merge with Firestore + localStorage durable backup (Prevents Admin/User Reset!)
           try {

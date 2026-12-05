@@ -6,19 +6,17 @@ import {
   Globe,
   ExternalLink,
   RefreshCw,
-  Trash2,
-  Phone,
-  MessageSquare,
-  AlertCircle,
   Zap,
   CheckCircle2,
   LifeBuoy,
+  Trash2,
+  AlertCircle,
 } from 'lucide-react';
 import { useTasks } from '../context/TaskContext';
 import { useRegion } from '../context/RegionContext';
 import { useAuth } from '../context/AuthContext';
 import {
-  PPV_RATE_PER_VIEW_KES,
+  REFERRAL_BONUS_KES,
   formatCurrencyFromKes,
   formatCurrencyFromUsd,
   WITHDRAWAL_THRESHOLD_USD,
@@ -34,28 +32,28 @@ interface ChatMessage {
   retryPrompt?: string;
 }
 
-export const GeminiChatbot: React.FC = () => {
-  const { userStats } = useTasks();
+export const GeminiChatbot: React.FC<{ hideLauncher?: boolean }> = ({ hideLauncher = false }) => {
+  const { userStats, setActiveTab } = useTasks();
   const { selectedCountry } = useRegion();
   const { user, customerProfile, activeToken, getFreshToken } = useAuth();
 
   const buildWelcomeMessage = useCallback((): ChatMessage => {
     const minWithdraw = formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry);
-    const ppvRate = formatCurrencyFromKes(PPV_RATE_PER_VIEW_KES, selectedCountry);
+    const referralBonus = formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry);
     return {
       id: 'welcome-msg',
       role: 'assistant',
-      content: `Hello! I'm Gideon's 24/7 AI Customer Support Assistant. Even when Gideon is away, I can help you with the Daily 8:00 AM EAT Task Drop (100% free, merchant-set rewards), Front & Back National ID KYC, PayPal-only withdrawals from ${minWithdraw}, 50% PayPal Escrow Auctions, and Free Pay-Per-View statuses (${ppvRate}/view auto-paid in 24h).`,
+      content: `Hello! I'm the Gideon Global Tasks 24/7 AI Customer Support Assistant. I can help you with Free 24/7 Open-Access Tasks (zero daily limit, merchant-set rewards), Global Brand Sponsors (15% PayPal button fee upon payment approval), fixed ${referralBonus} referral bonuses, direct Product Auctions, and PayPal-only withdrawals from ${minWithdraw}.`,
       timestamp: 'Just now',
     };
   }, [selectedCountry]);
 
   const quickPrompts = React.useMemo(
     () => [
-      'When does the single daily task drop (8:00 AM EAT)?',
-      `How do PayPal withdrawals (${formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} min) & Front/Back National ID KYC work?`,
-      'How does the 50% PayPal Escrow Deposit protect auction buyers & sellers?',
-      `How does Free Pay-Per-View (${formatCurrencyFromKes(PPV_RATE_PER_VIEW_KES, selectedCountry)}/view, 24h payout) work?`,
+      'Are all tasks really 100% free and open 24/7?',
+      `How do PayPal withdrawals (${formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} min) work?`,
+      'How do Global Brand Sponsors and the 15% PayPal commission work?',
+      'How can I list items or place bids in Product Auctions?',
     ],
     [selectedCountry]
   );
@@ -72,7 +70,7 @@ export const GeminiChatbot: React.FC = () => {
   const [ticketOpen, setTicketOpen] = useState(false);
   const [ticketName, setTicketName] = useState('');
   const [ticketContact, setTicketContact] = useState('');
-  const [ticketCategory, setTicketCategory] = useState('PayPal Payout / KYC');
+  const [ticketCategory, setTicketCategory] = useState('PayPal Payouts');
   const [ticketMessage, setTicketMessage] = useState('');
   const [ticketSubmitting, setTicketSubmitting] = useState(false);
   const [ticketError, setTicketError] = useState<string | null>(null);
@@ -179,6 +177,10 @@ export const GeminiChatbot: React.FC = () => {
 
         const contentType = response.headers.get('content-type') || '';
         if (!response.ok || !contentType.includes('text/event-stream') || !response.body) {
+          if (response.status === 400 || response.status === 503) {
+            const errJson = await response.json().catch(() => ({}));
+            throw new Error(errJson?.error || 'Live AI service is currently unavailable. Please leave a Support Ticket below.');
+          }
           const fallbackData = await callJsonFallback();
           setMessages((prev) =>
             prev.map((m) =>
@@ -198,6 +200,53 @@ export const GeminiChatbot: React.FC = () => {
         const decoder = new TextDecoder('utf-8');
         let buffer = '';
 
+        const processSseLine = (rawLine: string) => {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) return;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr) return;
+
+          try {
+            const payload = JSON.parse(jsonStr);
+            if (payload.error) {
+              throw new Error(payload.error);
+            }
+            if (typeof payload.chunk === 'string') {
+              accumulatedText += payload.chunk;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantMsgId ? { ...m, content: accumulatedText } : m
+                )
+              );
+            }
+            if (Array.isArray(payload.sources)) {
+              accumulatedSources = payload.sources;
+            }
+            if (payload.done) {
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantMsgId
+                    ? {
+                        ...m,
+                        content:
+                          accumulatedText ||
+                          'I have reviewed your question. Please let me know if you need more details!',
+                        sources: accumulatedSources,
+                      }
+                    : m
+                )
+              );
+            }
+          } catch (parseErr: any) {
+            if (parseErr?.message && !jsonStr.startsWith('{')) {
+              return;
+            }
+            if (parseErr?.message && parseErr.message !== 'Unexpected end of JSON input') {
+              throw parseErr;
+            }
+          }
+        };
+
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
@@ -207,50 +256,14 @@ export const GeminiChatbot: React.FC = () => {
           buffer = lines.pop() ?? '';
 
           for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line.startsWith('data:')) continue;
-            const jsonStr = line.slice(5).trim();
-            if (!jsonStr) continue;
+            processSseLine(rawLine);
+          }
+        }
 
-            try {
-              const payload = JSON.parse(jsonStr);
-              if (payload.error) {
-                throw new Error(payload.error);
-              }
-              if (typeof payload.chunk === 'string') {
-                accumulatedText += payload.chunk;
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === assistantMsgId ? { ...m, content: accumulatedText } : m
-                  )
-                );
-              }
-              if (Array.isArray(payload.sources)) {
-                accumulatedSources = payload.sources;
-              }
-              if (payload.done) {
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === assistantMsgId
-                      ? {
-                          ...m,
-                          content:
-                            accumulatedText ||
-                            'I have reviewed your question. Please let me know if you need more details!',
-                          sources: accumulatedSources,
-                        }
-                      : m
-                  )
-                );
-              }
-            } catch (parseErr: any) {
-              if (parseErr?.message && !jsonStr.startsWith('{')) {
-                continue;
-              }
-              if (parseErr?.message && parseErr.message !== 'Unexpected end of JSON input') {
-                throw parseErr;
-              }
-            }
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          for (const rawLine of buffer.split('\n')) {
+            processSseLine(rawLine);
           }
         }
 
@@ -273,7 +286,7 @@ export const GeminiChatbot: React.FC = () => {
         if (err?.name === 'AbortError') return;
         const msg =
           err?.message ||
-          'Connection error reaching Live AI. Leave a Support Ticket below or Call +254712727558 / WhatsApp 0785909543.';
+          'Connection error reaching Live AI. Leave a Support Ticket below or visit the Support Desk.';
         setErrorBanner(msg);
         setMessages((prev) =>
           prev.map((m) =>
@@ -282,7 +295,7 @@ export const GeminiChatbot: React.FC = () => {
                   ...m,
                   isError: true,
                   retryPrompt: text,
-                  content: `Could not complete AI reply (${msg}). Tap Retry below or leave a Support Ticket for Gideon.`,
+                  content: `Could not complete AI reply (${msg}). Tap Retry below or leave a Support Ticket for our team.`,
                 }
               : m
           )
@@ -399,7 +412,7 @@ export const GeminiChatbot: React.FC = () => {
         {
           id: `msg-ticket-${Date.now()}`,
           role: 'assistant',
-          content: `Support Ticket ${id} has been logged for Gideon (${ticketCategory}). Gideon will review it in his Owner Console as soon as he is back. For urgent assistance, you can also Call +254712727558 or WhatsApp 0785909543.`,
+          content: `Support Ticket ${id} has been logged with our Support Desk (${ticketCategory}). Our team will review it promptly in the Administrator Console.`,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
@@ -417,7 +430,7 @@ export const GeminiChatbot: React.FC = () => {
   return (
     <>
       {/* Floating Live AI Chat launcher */}
-      {!isOpen && (
+      {!isOpen && !hideLauncher && (
         <button
           type="button"
           onClick={() => setIsOpen(true)}
@@ -446,7 +459,7 @@ export const GeminiChatbot: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <h3 className="text-xs font-bold leading-tight truncate">
-                  Gideon 24/7 AI Helpdesk
+                  24/7 AI Support Helpdesk
                 </h3>
                 <div className="flex items-center gap-1.5 text-[10px] text-blue-200 mt-0.5 truncate">
                   <span>{modelMode === 'fast' ? 'Fast Mode' : 'Standard Support'}</span>
@@ -530,10 +543,10 @@ export const GeminiChatbot: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h4 className="text-xs font-extrabold text-slate-900">
-                    Leave an Issue Ticket for Gideon
+                    Leave a Support Issue Ticket
                   </h4>
                   <p className="text-[11px] text-slate-500">
-                    Saved directly in Gideon&apos;s Owner Inbox with your chat context.
+                    Saved directly in our Support Desk Inbox with your chat context.
                   </p>
                 </div>
                 <button
@@ -589,10 +602,10 @@ export const GeminiChatbot: React.FC = () => {
                   onChange={(e) => setTicketCategory(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800"
                 >
-                  <option value="PayPal Payout / KYC">PayPal Payout / National ID KYC</option>
-                  <option value="Auction 50% Escrow Dispute">Auction 50% Escrow Dispute</option>
-                  <option value="Daily 8 AM EAT Task Drop">Daily 8:00 AM EAT Task Drop</option>
-                  <option value="Pay-Per-View 24h Status">Pay-Per-View 24h Status</option>
+                  <option value="PayPal Payouts">PayPal Payouts</option>
+                  <option value="Product Auctions">Product Auctions</option>
+                  <option value="Free 24/7 Tasks">Free 24/7 Marketplace Tasks</option>
+                  <option value="Global Brand Sponsors (15% Fee)">Global Brand Sponsors (15% Fee)</option>
                   <option value="Account / Other">Account / Other</option>
                 </select>
               </div>
@@ -605,7 +618,7 @@ export const GeminiChatbot: React.FC = () => {
                   rows={4}
                   value={ticketMessage}
                   onChange={(e) => setTicketMessage(e.target.value)}
-                  placeholder="Explain what happened so Gideon can fix it right away..."
+                  placeholder="Explain what happened so our team can assist right away..."
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 resize-none"
                 />
               </div>
@@ -615,7 +628,7 @@ export const GeminiChatbot: React.FC = () => {
                 disabled={ticketSubmitting}
                 className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
               >
-                {ticketSubmitting ? 'Sending to Gideon...' : 'Submit Ticket to Gideon'}
+                {ticketSubmitting ? 'Sending Ticket...' : 'Submit Support Ticket'}
               </button>
             </form>
           ) : (
@@ -731,7 +744,7 @@ export const GeminiChatbot: React.FC = () => {
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about OTP, VIP +100 bonus, PPV, payouts, or tasks..."
+                placeholder="Ask about OTP, Brand Sponsors, auctions, payouts, or tasks..."
                 className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-300 text-slate-900 placeholder:text-slate-400 outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               />
               <button
@@ -753,27 +766,18 @@ export const GeminiChatbot: React.FC = () => {
               className="inline-flex items-center gap-1 font-bold text-amber-300 hover:text-amber-200 whitespace-nowrap cursor-pointer"
             >
               <LifeBuoy className="w-3 h-3" />
-              <span>{ticketOpen ? 'Back to AI Chat' : 'Leave Ticket for Gideon'}</span>
+              <span>{ticketOpen ? 'Back to AI Chat' : 'Leave a Support Ticket'}</span>
             </button>
-            <div className="flex items-center gap-2 shrink-0 font-mono font-semibold">
-              <a
-                href="tel:+254712727558"
-                className="inline-flex items-center gap-1 text-sky-300 hover:text-white hover:underline"
-              >
-                <Phone className="w-2.5 h-2.5" />
-                <span>+254712727558</span>
-              </a>
-              <span className="text-slate-600">·</span>
-              <a
-                href="https://wa.me/254785909543"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-emerald-300 hover:text-white hover:underline"
-              >
-                <MessageSquare className="w-2.5 h-2.5" />
-                <span>WhatsApp</span>
-              </a>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false);
+                setActiveTab('contact');
+              }}
+              className="text-sky-300 hover:text-white hover:underline font-semibold whitespace-nowrap cursor-pointer"
+            >
+              Contact Support Desk →
+            </button>
           </div>
         </div>
       )}

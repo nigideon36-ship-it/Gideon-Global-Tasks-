@@ -29,7 +29,8 @@ export function generateSitemapXml(baseUrl: string = DEFAULT_PUBLIC_BASE_URL): s
     { url: `${cleanBase}/task-history`, changefreq: 'daily', priority: '0.8', lastmod: today },
     { url: `${cleanBase}/leaderboard`, changefreq: 'daily', priority: '0.8', lastmod: today },
     { url: `${cleanBase}/auctions`, changefreq: 'daily', priority: '0.9', lastmod: today },
-    { url: `${cleanBase}/pay-per-view`, changefreq: 'daily', priority: '0.9', lastmod: today },
+    { url: `${cleanBase}/brand-campaigns`, changefreq: 'daily', priority: '0.9', lastmod: today },
+    { url: `${cleanBase}/chat`, changefreq: 'daily', priority: '0.9', lastmod: today },
     { url: `${cleanBase}/investments`, changefreq: 'weekly', priority: '0.8', lastmod: today },
     { url: `${cleanBase}/employer`, changefreq: 'weekly', priority: '0.8', lastmod: today },
 

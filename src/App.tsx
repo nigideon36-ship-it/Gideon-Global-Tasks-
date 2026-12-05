@@ -12,6 +12,7 @@ import {
   formatCurrencyFromUsd,
   formatCurrencyFromKes,
   WITHDRAWAL_THRESHOLD_USD,
+  REFERRAL_BONUS_KES,
 } from './lib/eastAfrica';
 import { Navbar } from './components/Navbar';
 import { HeroMarketplace } from './components/HeroMarketplace';
@@ -32,7 +33,8 @@ import { TaskHistoryView } from './components/TaskHistoryView';
 import { CustomerDashboard } from './components/CustomerDashboard';
 import { InvestmentsView } from './components/InvestmentsView';
 import { AuctionsView } from './components/AuctionsView';
-import { PayPerViewView } from './components/PayPerViewView';
+import { BrandCampaignsView } from './components/BrandCampaignsView';
+import { ChatView } from './components/ChatView';
 import { TestimonialsView } from './components/TestimonialsView';
 import { EmployerPortal } from './components/EmployerPortal';
 
@@ -63,7 +65,7 @@ import { HTMLSitemapView } from './components/HTMLSitemapView';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { MonetagInitializer } from './components/MonetagInitializer';
 import { Task } from './types/tasks';
-import { Inbox, Globe, Video, History, Zap, ShieldCheck, Flame, Users, LayoutDashboard, Gamepad2 } from 'lucide-react';
+import { Inbox, Globe, History, Zap, Flame, Users, LayoutDashboard, Gamepad2, MessageSquare } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
   const { isOwner } = useAuth();
@@ -74,7 +76,6 @@ const MainAppContent: React.FC = () => {
     setActiveTab,
     selectedTask,
     setSelectedTask,
-    kycStatus,
     dailyQuotaStatus,
     dailyDropInfo,
     showNotification,
@@ -247,8 +248,9 @@ const MainAppContent: React.FC = () => {
       <div>
         <Navbar />
 
-        <main className="max-w-7xl mx-auto px-4 md:px-6 pt-6 md:pt-8">
-          {/* Open Free Task Access, 150 KSh PayPal Payouts & Strict KYC Banner */}
+        <main className={`max-w-7xl mx-auto ${activeTab === 'chat' ? 'px-2 sm:px-4 md:px-6 pt-3 md:pt-5' : 'px-4 md:px-6 pt-6 md:pt-8'}`}>
+          {/* Open Free Task Access & 500 KSh PayPal Payouts Banner */}
+          {activeTab !== 'chat' && (
           <div className="mb-6 p-4 bg-blue-950 bg-gradient-to-r from-blue-950 to-blue-900 border border-blue-400/30 text-white rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md transition-colors">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center font-bold shrink-0 transition-colors">
@@ -259,10 +261,10 @@ const MainAppContent: React.FC = () => {
                   <span>
                     {isOwner
                       ? 'Owner Console Access · Open Marketplace'
-                      : '100% Free Tasks · 1 Task Drops Daily at Exactly 08:00 AM EAT'}
+                      : '100% Free Tasks · All Marketplace Tasks Unlocked 24/7'}
                   </span>
                   <span className="text-sky-300 font-mono text-[11px] font-semibold">
-                    · {dailyDropInfo.isDropWindowOpen ? `Today's Drop Live (${dailyQuotaStatus.usedToday}/1 used)` : `Drops in ${dailyDropInfo.countdownLabel}`}
+                    · All Tasks Open 24/7 ({dailyQuotaStatus.usedToday} completed today)
                   </span>
                 </div>
                 <div className="text-[11px] text-blue-100">
@@ -270,7 +272,7 @@ const MainAppContent: React.FC = () => {
                   <strong className="text-emerald-300 font-bold">
                     {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}
                   </strong>{' '}
-                  via <strong className="text-sky-200 font-bold">PayPal Only</strong> · Strict KYC Required (Front &amp; Back of {selectedCountry.idDocumentName})
+                  via <strong className="text-sky-200 font-bold">PayPal Only</strong>
                 </div>
               </div>
             </div>
@@ -302,23 +304,9 @@ const MainAppContent: React.FC = () => {
                 <History className="w-3.5 h-3.5" />
                 <span>View Task History</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('dashboard')}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm cursor-pointer ${
-                  kycStatus === 'Approved'
-                    ? 'bg-emerald-100 text-emerald-950 hover:bg-emerald-200'
-                    : 'bg-white text-blue-950 hover:bg-blue-50'
-                }`}
-              >
-                <ShieldCheck className={`w-3.5 h-3.5 ${kycStatus === 'Approved' ? 'text-emerald-700' : 'text-blue-600'}`} />
-                <span>
-                  {kycStatus === 'Approved' ? 'National ID KYC: Approved' : `Verify National ID KYC (${kycStatus})`}
-                </span>
-              </button>
             </div>
           </div>
+          )}
 
           {/* 1. TASKS MARKETPLACE */}
           {activeTab === 'tasks' && (
@@ -356,7 +344,7 @@ const MainAppContent: React.FC = () => {
                     className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
                     <LayoutDashboard className="w-3.5 h-3.5" />
-                    <span>Customer Dashboard &amp; KYC →</span>
+                    <span>Customer Dashboard →</span>
                   </button>
                   <button
                     onClick={() => setActiveTab('task-history')}
@@ -369,7 +357,7 @@ const MainAppContent: React.FC = () => {
                     className="px-3 py-1.5 bg-brand-50 hover:bg-brand-100 text-brand-900 border border-brand-200/80 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5"
                   >
                     <Users className="w-3.5 h-3.5 text-brand-600" />
-                    <span>Referrals (Earn 20%) →</span>
+                    <span>Referrals (Earn {formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)}/Invite) →</span>
                   </button>
                   <button
                     onClick={() => setActiveTab('investments')}
@@ -384,11 +372,18 @@ const MainAppContent: React.FC = () => {
                     Product Auctions →
                   </button>
                   <button
-                    onClick={() => setActiveTab('pay-per-view')}
-                    className="px-3 py-1.5 bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+                    onClick={() => setActiveTab('brand-campaigns')}
+                    className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Pay-Per-View (Free · 5 KSh/View) →</span>
+                    <Globe className="w-3.5 h-3.5" />
+                    <span>Global Brand Sponsors (15% Fee) →</span>
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('chat')}
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Creator Chat (/chat) →</span>
                   </button>
                   <button
                     onClick={() => setActiveTab('testimonials')}
@@ -432,97 +427,43 @@ const MainAppContent: React.FC = () => {
               {/* High-Reward Task Email Alert Subscriptions */}
               <TaskAlertSubscriptionBanner />
 
-              {/* Daily 8:00 AM EAT Task Drop — Real-Time Countdown & Instant Open Task Reveal */}
+              {/* All Marketplace Tasks Free & Open 24/7 Banner */}
               {(() => {
-                const isDroppedTaskCompleted = Boolean(
-                  dailyDropInfo.droppedTask &&
-                    userStats.completedTaskIds.includes(dailyDropInfo.droppedTask.id)
-                );
-                const canOpenDropNow = Boolean(
-                  dailyDropInfo.droppedTask &&
-                    (dailyDropInfo.isDropWindowOpen || isOwner) &&
-                    !isDroppedTaskCompleted
-                );
-
+                const nextFeaturedTask = filteredTasks[0] || dailyDropInfo.droppedTask;
                 return (
                   <div className="bg-white rounded-2xl border border-blue-200/90 p-5 md:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                     <div className="space-y-1.5 flex-1">
                       <div className="flex flex-wrap items-center gap-2 text-sm font-extrabold text-slate-900">
-                        <span
-                          className={`inline-block w-2.5 h-2.5 rounded-full ${
-                            dailyDropInfo.isDropWindowOpen ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
-                          }`}
-                        />
-                        <span>Daily 8:00 AM EAT Task Drop</span>
+                        <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>All Marketplace Tasks Free &amp; Open 24/7</span>
                         <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200">
                           {dailyDropInfo.eatTimeLabel}
                         </span>
-                        {dailyDropInfo.isDropWindowOpen && !isDroppedTaskCompleted && (
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">
-                            LIVE NOW
-                          </span>
-                        )}
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          NO DAILY LIMIT · UNLOCKED 24/7
+                        </span>
                       </div>
                       <p className="text-xs text-slate-600 leading-relaxed">
-                        {isDroppedTaskCompleted
-                          ? `Today's 8:00 AM Task Drop is completed and removed from your active queue. View your payout in Task History. Next task drops tomorrow at 08:00 AM EAT.`
-                          : dailyDropInfo.isDropWindowOpen
-                          ? dailyDropInfo.droppedTask
-                            ? `Today's 08:00 AM EAT task is live: "${dailyDropInfo.droppedTask.title}" (${formatCurrencyFromUsd(
-                                dailyDropInfo.droppedTask.reward,
-                                selectedCountry
-                              )} merchant reward). Only 1 task drops daily.`
-                            : 'Today’s 08:00 AM EAT drop is live! Rewards depend on each task and merchant budget.'
-                          : `Keep time! Only 1 task drops every day at exactly 08:00 AM EAT. When this countdown hits 00:00:00, the Open Task button unlocks automatically.`}
+                        Every task across surveys, AI annotation, data entry, writing, micro-tasks, and creator campaigns is <strong>100% free</strong> and unlocked anytime with no daily 1-task drop lock. Invite friends to earn a fixed <strong>{formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)}</strong> per referral!
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3.5 shrink-0">
-                      <div className="flex items-center gap-1.5 bg-slate-950 text-white px-3.5 py-2.5 rounded-xl border border-slate-800 shadow-xs">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1.5">
-                          {dailyDropInfo.isDropWindowOpen ? 'Next Drop' : 'Drops In'}
-                        </span>
-                        <div className="flex items-center gap-1 font-mono tabular-nums">
-                          <div className="bg-slate-800 px-2 py-1 rounded-md text-center min-w-[38px]">
-                            <div className="text-sm font-extrabold text-emerald-300 leading-none">
-                              {dailyDropInfo.countdownHours}
-                            </div>
-                            <div className="text-[8px] text-slate-400 uppercase mt-0.5">Hrs</div>
-                          </div>
-                          <span className="text-slate-500 font-bold">:</span>
-                          <div className="bg-slate-800 px-2 py-1 rounded-md text-center min-w-[38px]">
-                            <div className="text-sm font-extrabold text-emerald-300 leading-none">
-                              {dailyDropInfo.countdownMinutes}
-                            </div>
-                            <div className="text-[8px] text-slate-400 uppercase mt-0.5">Min</div>
-                          </div>
-                          <span className="text-slate-500 font-bold">:</span>
-                          <div className="bg-slate-800 px-2 py-1 rounded-md text-center min-w-[38px]">
-                            <div className="text-sm font-extrabold text-amber-300 leading-none">
-                              {dailyDropInfo.countdownSeconds}
-                            </div>
-                            <div className="text-[8px] text-slate-400 uppercase mt-0.5">Sec</div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {canOpenDropNow && dailyDropInfo.droppedTask && (
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                      {nextFeaturedTask ? (
                         <button
                           type="button"
-                          onClick={() => handleSelectTask(dailyDropInfo.droppedTask!)}
+                          onClick={() => handleSelectTask(nextFeaturedTask)}
                           className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                         >
-                          Open Task ({formatCurrencyFromUsd(dailyDropInfo.droppedTask.reward, selectedCountry)}) →
+                          Quick Start Top Task ({formatCurrencyFromUsd(nextFeaturedTask.reward, selectedCountry)}) →
                         </button>
-                      )}
-
-                      {isDroppedTaskCompleted && (
+                      ) : (
                         <button
                           type="button"
                           onClick={() => setActiveTab('task-history')}
                           className="px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
                         >
-                          Completed Today · View History →
+                          All Tasks Completed · View History →
                         </button>
                       )}
                     </div>
@@ -533,7 +474,7 @@ const MainAppContent: React.FC = () => {
               {/* Task Cards Grid */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between text-xs text-blue-100 font-medium">
-                  <span>Showing {filteredTasks.length} Available East Africa Tasks (Completed tasks clear automatically · 1 Drop Daily at 08:00 AM EAT)</span>
+                  <span>Showing {filteredTasks.length} Available East Africa Tasks (100% Free &amp; Open 24/7 · Completed tasks move to History)</span>
                   <span className="font-mono">Min PayPal withdrawal: {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}</span>
                 </div>
 
@@ -548,7 +489,7 @@ const MainAppContent: React.FC = () => {
                         : 'No matching active tasks found'}
                     </h3>
                     <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                      Completed tasks automatically disappear from your active feed and move to Task History. Clear filters or check back at the next 08:00 AM EAT drop.
+                      Completed tasks automatically move to Task History. Clear filters or check back anytime for newly posted merchant tasks.
                     </p>
                     <button
                       type="button"
@@ -564,7 +505,7 @@ const MainAppContent: React.FC = () => {
                       <TaskCard
                         key={task.id}
                         task={task}
-                        isDailyDrop={dailyDropInfo.droppedTaskId === task.id}
+                        isDailyDrop={false}
                         onSelect={handleSelectTask}
                       />
                     ))}
@@ -618,10 +559,17 @@ const MainAppContent: React.FC = () => {
             </div>
           )}
 
-          {/* 3b3. FREE PAY-PER-VIEW STATUS FEED (5 SHILLINGS/VIEW · AUTO-PAID IN 24H) */}
-          {activeTab === 'pay-per-view' && (
+          {/* 3b3. GLOBAL BRAND SPONSORSHIPS & CREATOR CAMPAIGNS (15% PAYPAL COMMISSION) */}
+          {activeTab === 'brand-campaigns' && (
             <div className="bg-slate-50 rounded-3xl p-4 md:p-6 shadow-xl border border-blue-300/30 text-slate-900">
-              <PayPerViewView />
+              <BrandCampaignsView />
+            </div>
+          )}
+
+          {/* 3b4. WHATSAPP-STYLE CREATOR & JOBS CHAT (/chat) */}
+          {activeTab === 'chat' && (
+            <div className="text-slate-900">
+              <ChatView />
             </div>
           )}
 
@@ -850,8 +798,8 @@ const MainAppContent: React.FC = () => {
         onClose={() => setPrivacyTermsModalOpen(false)}
       />
 
-      {/* Gemini AI Floating Assistant */}
-      <GeminiChatbot />
+      {/* Gemini AI Floating Assistant (launcher button hidden on /chat so mobile Send button stays unobstructed, while Navbar Ask AI still opens the panel) */}
+      <GeminiChatbot hideLauncher={activeTab === 'chat'} />
 
       {/* Floating GDPR & AdSense Cookie Consent Banner */}
       <CookieConsentBanner />

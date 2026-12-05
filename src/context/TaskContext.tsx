@@ -20,29 +20,12 @@ import {
 import {
   WITHDRAWAL_THRESHOLD_KES,
   WITHDRAWAL_THRESHOLD_USD,
+  REFERRAL_BONUS_KES,
   meetsWithdrawalThreshold,
   convertKesToUsd,
   formatCurrencyFromUsd,
 } from '../lib/eastAfrica';
 import { CANONICAL_PLATFORM_ORIGIN } from '../utils/platformUrl';
-
-export type KycVerificationStatus = 'Not Submitted' | 'Pending' | 'Approved' | 'Rejected';
-
-export interface KycRecordClient {
-  uid: string;
-  countryCode: string;
-  idDocumentName: string;
-  fullNameOnId: string;
-  idNumber: string;
-  frontImageDataUrl: string;
-  backImageDataUrl: string;
-  status: Exclude<KycVerificationStatus, 'Not Submitted'>;
-  rejectionReason?: string;
-  reviewedBy?: string;
-  reviewedAt?: string;
-  submittedAt: string;
-  updatedAt: string;
-}
 
 export interface UserStatsType {
   balance: number;
@@ -71,7 +54,7 @@ const INITIAL_REFERRAL_STATS: ReferralStats = {
   passesPurchasedCount: 0,
   totalCommissionEarned: 0.00,
   pendingCommission: 0.00,
-  commissionPercentage: 20,
+  commissionPercentage: REFERRAL_BONUS_KES,
   vipTierBonusPercent: 5,
   vipReferralCount: 0,
 };
@@ -83,7 +66,6 @@ export type PlatformTab =
   | 'referrals'
   | 'investments'
   | 'auctions'
-  | 'pay-per-view'
   | 'testimonials'
   | 'meme-studio'
   | 'ai-media'
@@ -91,6 +73,8 @@ export type PlatformTab =
   | 'game'
   | 'maps-explorer'
   | 'leaderboard'
+  | 'brand-campaigns'
+  | 'chat'
   | 'employer'
   | 'wallet'
   | 'about'
@@ -133,17 +117,6 @@ interface TaskContextType {
     droppedTask: Task | null;
     dropRefreshTick: number;
   };
-  kycStatus: KycVerificationStatus;
-  kycRecord: KycRecordClient | null;
-  kycLoading: boolean;
-  refreshKycStatus: () => Promise<void>;
-  submitKycVerification: (params: {
-    countryCode: string;
-    fullNameOnId: string;
-    idNumber: string;
-    frontImageDataUrl: string;
-    backImageDataUrl: string;
-  }) => Promise<{ success: boolean; error?: string; message?: string }>;
   streakModalOpen: boolean;
   setStreakModalOpen: (open: boolean) => void;
   advanceDailyStreak: () => void;
@@ -164,6 +137,7 @@ interface TaskContextType {
   setPostTaskModalOpen: (open: boolean) => void;
   completeTask: (taskId: string, rewardEarned: number, summaryTitle: string) => void;
   requestPayout: (amount: number, method: PayoutRecord['method'], details: string) => boolean;
+  instantAutoPayoutReady: boolean;
   postTask: (newTask: Omit<Task, 'id' | 'createdAt' | 'spotsRemaining'>) => void;
   updateTask: (taskId: string, updates: Partial<Task>) => boolean;
   deleteTask: (taskId: string) => boolean;
@@ -193,72 +167,6 @@ const LOCAL_STORAGE_KEY_REF_HISTORY = 'gideon_global_ref_history_v2';
 const LOCAL_STORAGE_KEY_REF_STATS = 'gideon_global_ref_stats_v2';
 const LOCAL_STORAGE_KEY_LAST_STATE_UID = 'gideon_last_state_uid_v1';
 const LOCAL_STORAGE_KEY_PENDING_REF_CODE = 'gideon_pending_ref_code_v1';
-const LOCAL_STORAGE_KEY_KYC_PREFIX = 'gideon_kyc_backup_v1_';
-
-interface KycLocalBackup {
-  status: KycVerificationStatus;
-  record: KycRecordClient | null;
-  savedAt: string;
-}
-
-function readLocalKycBackup(uid?: string | null): KycLocalBackup | null {
-  if (!uid) return null;
-  try {
-    const raw = localStorage.getItem(`${LOCAL_STORAGE_KEY_KYC_PREFIX}${uid}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.status && parsed.status !== 'Not Submitted') {
-      return parsed as KycLocalBackup;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function writeLocalKycBackup(
-  uid: string | null | undefined,
-  status: KycVerificationStatus,
-  record: KycRecordClient | null
-) {
-  if (!uid || status === 'Not Submitted') return;
-  try {
-    const existing = readLocalKycBackup(uid);
-    const mergedRecord = record
-      ? {
-          ...record,
-          frontImageDataUrl: record.frontImageDataUrl || existing?.record?.frontImageDataUrl || '',
-          backImageDataUrl: record.backImageDataUrl || existing?.record?.backImageDataUrl || '',
-        }
-      : existing?.record || null;
-    const payload: KycLocalBackup = {
-      status,
-      record: mergedRecord,
-      savedAt: new Date().toISOString(),
-    };
-    localStorage.setItem(`${LOCAL_STORAGE_KEY_KYC_PREFIX}${uid}`, JSON.stringify(payload));
-  } catch {
-    // ignore quota errors
-  }
-}
-
-async function computeSha256HexClient(text: string): Promise<string> {
-  try {
-    if (typeof crypto !== 'undefined' && crypto.subtle) {
-      const encoded = new TextEncoder().encode(text);
-      const buf = await crypto.subtle.digest('SHA-256', encoded);
-      return Array.from(new Uint8Array(buf))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
-    }
-  } catch {}
-  let hash = 2166136261;
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `${Math.abs(hash).toString(16).padStart(8, '0')}_${text.length}`.padEnd(32, '0');
-}
 
 interface DailyUsageState {
   dateKey: string;
@@ -346,9 +254,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const [dailyUsage, setDailyUsage] = useState<DailyUsageState>(() => readTodayUsage());
-  const [kycStatus, setKycStatus] = useState<KycVerificationStatus>('Not Submitted');
-  const [kycRecord, setKycRecord] = useState<KycRecordClient | null>(null);
-  const [kycLoading, setKycLoading] = useState(false);
+  const [instantAutoPayoutReady, setInstantAutoPayoutReady] = useState(false);
 
   const [memes, setMemes] = useState<MemeItem[]>(() => {
     try {
@@ -412,7 +318,6 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (target === 'referrals') return 'referrals';
     if (target === 'investments') return 'investments';
     if (target === 'auctions') return 'auctions';
-    if (target === 'pay-per-view' || target === 'ppv') return 'pay-per-view';
     if (target === 'testimonials') return 'testimonials';
     if (target === 'meme-studio') return 'meme-studio';
     if (target === 'ai-media') return 'ai-media';
@@ -420,7 +325,12 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (target === 'game') return 'game';
     if (target === 'maps-explorer') return 'maps-explorer';
     if (target === 'leaderboard') return 'leaderboard';
+    if (target === 'brand-campaigns' || target === 'brands' || target === 'sponsors') return 'brand-campaigns';
+    if (target === 'chat') return 'chat';
     if (target === 'employer') return 'employer';
+    const qTab = new URLSearchParams(window.location.search).get('tab')?.toLowerCase();
+    if (qTab === 'brand-campaigns') return 'brand-campaigns';
+    if (qTab === 'chat') return 'chat';
     return 'tasks';
   };
 
@@ -445,7 +355,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const { activeToken, getFreshToken, isOwner, user, customerProfile, loading: authLoading } = useAuth();
+  const { activeToken, getFreshToken, isOwner, user, customerProfile } = useAuth();
   const { selectedCountry } = useRegion();
 
   const hydratedTokenRef = useRef<string | null>(null);
@@ -570,261 +480,21 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     const prev = prevDropWindowRef.current;
-    const hitZeroToOpen = !prev.isOpen && eatInfo.isDropWindowOpen;
     const rolledDate = prev.dateKey !== eatInfo.dateKey;
 
-    if (hitZeroToOpen || rolledDate) {
+    if (rolledDate) {
       prevDropWindowRef.current = {
-        isOpen: eatInfo.isDropWindowOpen,
+        isOpen: true,
         dateKey: eatInfo.dateKey,
       };
       setDropRefreshTick((t) => t + 1);
-
-      if (rolledDate) {
-        setDailyUsage({ dateKey: eatInfo.dateKey, count: 0, surveyCount: 0 });
-      }
+      setDailyUsage({ dateKey: eatInfo.dateKey, count: 0, surveyCount: 0 });
 
       fetch('/api/user/quota', {
         headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
       }).catch(() => {});
-
-      if (hitZeroToOpen) {
-        showNotification(
-          '08:00 AM EAT Task Drop is NOW LIVE! Click "Open Task" to start today\'s dropped task.'
-        );
-      }
     }
-  }, [eatInfo.isDropWindowOpen, eatInfo.dateKey, activeToken, showNotification]);
-
-  // Immediately hydrate KYC from durable local backup on uid change so UI never resets to Not Submitted
-  useEffect(() => {
-    if (!currentUid) {
-      if (!authLoading && !activeToken) {
-        setKycStatus('Not Submitted');
-        setKycRecord(null);
-      }
-      return;
-    }
-    const backup = readLocalKycBackup(currentUid);
-    if (backup) {
-      setKycStatus(backup.status);
-      setKycRecord(backup.record);
-    }
-  }, [currentUid, authLoading, activeToken]);
-
-  const kycRank = (s: KycVerificationStatus) =>
-    s === 'Approved' ? 4 : s === 'Rejected' ? 3 : s === 'Pending' ? 2 : 0;
-
-  const refreshKycStatus = useCallback(async () => {
-    if (!activeToken && !currentUid) {
-      if (!authLoading) {
-        setKycStatus('Not Submitted');
-        setKycRecord(null);
-      }
-      return;
-    }
-    if (!activeToken) return;
-
-    setKycLoading(true);
-    try {
-      const freshToken = (await getFreshToken()) || activeToken;
-      const localBackup = readLocalKycBackup(currentUid);
-
-      const serverPromise = fetch(
-        `/api/kyc/status?countryCode=${encodeURIComponent(selectedCountry.code)}`,
-        {
-          headers: {
-            Authorization: `Bearer ${freshToken}`,
-            'x-ea-country': selectedCountry.code,
-          },
-        }
-      )
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null);
-
-      const firestorePromise =
-        auth.currentUser && auth.currentUser.uid === currentUid && auth.currentUser.emailVerified
-          ? getDoc(doc(db, 'kyc_verifications', auth.currentUser.uid))
-              .then((snap) => (snap.exists() ? snap.data() : null))
-              .catch(() => null)
-          : Promise.resolve(null);
-
-      const [data, fsDoc] = await Promise.all([serverPromise, firestorePromise]);
-
-      const serverStatus: KycVerificationStatus = data?.kycStatus || 'Not Submitted';
-      const serverSub: KycRecordClient | null = data?.submission || null;
-      const fsStatus: KycVerificationStatus = fsDoc?.status || 'Not Submitted';
-
-      let resolvedStatus: KycVerificationStatus = serverStatus;
-      let resolvedRecord: KycRecordClient | null = serverSub;
-
-      if (kycRank(fsStatus) > kycRank(resolvedStatus) && fsDoc) {
-        resolvedStatus = fsStatus;
-        resolvedRecord = {
-          uid: String(fsDoc.uid || currentUid || ''),
-          countryCode: String(fsDoc.countryCode || selectedCountry.code),
-          idDocumentName: String(fsDoc.idDocumentName || selectedCountry.idDocumentName),
-          fullNameOnId: String(fsDoc.fullNameOnId || ''),
-          idNumber: String(fsDoc.idNumber || ''),
-          frontImageDataUrl:
-            resolvedRecord?.frontImageDataUrl || localBackup?.record?.frontImageDataUrl || '',
-          backImageDataUrl:
-            resolvedRecord?.backImageDataUrl || localBackup?.record?.backImageDataUrl || '',
-          status: fsStatus as Exclude<KycVerificationStatus, 'Not Submitted'>,
-          rejectionReason: fsDoc.rejectionReason,
-          reviewedBy: fsDoc.reviewedBy,
-          reviewedAt: fsDoc.reviewedAt,
-          submittedAt: String(fsDoc.submittedAt || new Date().toISOString()),
-          updatedAt: String(fsDoc.updatedAt || new Date().toISOString()),
-        };
-      }
-
-      // Never downgrade submitted/pending/approved KYC back to Not Submitted when server cache cold-started
-      if (resolvedStatus === 'Not Submitted' && localBackup && localBackup.status !== 'Not Submitted') {
-        resolvedStatus = localBackup.status;
-        resolvedRecord = localBackup.record;
-
-        if (
-          localBackup.record?.frontImageDataUrl &&
-          localBackup.record?.backImageDataUrl &&
-          localBackup.record.frontImageDataUrl !== localBackup.record.backImageDataUrl
-        ) {
-          fetch('/api/kyc/hydrate', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${freshToken}`,
-              'x-ea-country': localBackup.record.countryCode || selectedCountry.code,
-            },
-            body: JSON.stringify({
-              countryCode: localBackup.record.countryCode,
-              fullNameOnId: localBackup.record.fullNameOnId,
-              idNumber: localBackup.record.idNumber,
-              frontImageDataUrl: localBackup.record.frontImageDataUrl,
-              backImageDataUrl: localBackup.record.backImageDataUrl,
-              submittedAt: localBackup.record.submittedAt,
-            }),
-          })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((hData) => {
-              if (hData?.success && hData?.kycStatus) {
-                setKycStatus(hData.kycStatus as KycVerificationStatus);
-                if (hData.submission) {
-                  setKycRecord(hData.submission);
-                  writeLocalKycBackup(currentUid, hData.kycStatus, hData.submission);
-                }
-              }
-            })
-            .catch(() => {});
-        }
-      }
-
-      if (resolvedRecord && localBackup?.record) {
-        resolvedRecord = {
-          ...resolvedRecord,
-          frontImageDataUrl:
-            resolvedRecord.frontImageDataUrl || localBackup.record.frontImageDataUrl || '',
-          backImageDataUrl:
-            resolvedRecord.backImageDataUrl || localBackup.record.backImageDataUrl || '',
-        };
-      }
-
-      if (resolvedStatus !== 'Not Submitted') {
-        setKycStatus(resolvedStatus);
-        setKycRecord(resolvedRecord);
-        writeLocalKycBackup(currentUid, resolvedStatus, resolvedRecord);
-      } else if (!localBackup) {
-        setKycStatus('Not Submitted');
-        setKycRecord(null);
-      }
-    } catch {
-      // keep existing state instead of resetting on transient network error
-    } finally {
-      setKycLoading(false);
-    }
-  }, [activeToken, authLoading, currentUid, getFreshToken, selectedCountry.code, selectedCountry.idDocumentName]);
-
-  useEffect(() => {
-    void refreshKycStatus();
-  }, [refreshKycStatus]);
-
-  useEffect(() => {
-    if (kycStatus !== 'Pending' && !walletOpen) return;
-    const timer = window.setInterval(() => {
-      void refreshKycStatus();
-    }, 15000);
-    return () => window.clearInterval(timer);
-  }, [kycStatus, walletOpen, refreshKycStatus]);
-
-  const submitKycVerification: TaskContextType['submitKycVerification'] = useCallback(
-    async (params) => {
-      const freshToken = (await getFreshToken()) || activeToken;
-      if (!freshToken) {
-        return { success: false, error: 'Please sign in first to submit your KYC identity documents.' };
-      }
-      try {
-        const res = await fetch('/api/kyc/submit', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-ea-country': params.countryCode || selectedCountry.code,
-            'x-ea-verified': 'true',
-            Authorization: `Bearer ${freshToken}`,
-          },
-          body: JSON.stringify(params),
-        });
-        const data = await res.json();
-        if (!res.ok || !data?.success) {
-          return {
-            success: false,
-            error: data?.error || 'Could not submit KYC documents.',
-          };
-        }
-        const nextStatus = (data?.kycStatus || 'Pending') as KycVerificationStatus;
-        const nextSub = (data?.submission || null) as KycRecordClient | null;
-        setKycStatus(nextStatus);
-        if (nextSub) {
-          setKycRecord(nextSub);
-        }
-        writeLocalKycBackup(currentUid || nextSub?.uid, nextStatus, nextSub);
-
-        if (auth.currentUser && auth.currentUser.emailVerified && nextSub) {
-          Promise.all([
-            computeSha256HexClient(params.frontImageDataUrl),
-            computeSha256HexClient(params.backImageDataUrl),
-          ])
-            .then(([frontHash, backHash]) =>
-              setDoc(doc(db, 'kyc_verifications', auth.currentUser!.uid), {
-                uid: auth.currentUser!.uid,
-                countryCode: nextSub.countryCode,
-                idDocumentName: nextSub.idDocumentName,
-                fullNameOnId: nextSub.fullNameOnId,
-                idNumber: nextSub.idNumber,
-                frontImageUploaded: true,
-                backImageUploaded: true,
-                frontImageSha256: frontHash,
-                backImageSha256: backHash,
-                status: 'Pending',
-                submittedAt: nextSub.submittedAt,
-                updatedAt: nextSub.updatedAt,
-              })
-            )
-            .catch(() => {});
-        }
-
-        showNotification(
-          data.message || 'National ID Front & Back photos submitted for KYC review!'
-        );
-        return { success: true, message: data.message };
-      } catch (err: any) {
-        return {
-          success: false,
-          error: err?.message || 'Network error while uploading KYC identity documents.',
-        };
-      }
-    },
-    [activeToken, currentUid, getFreshToken, selectedCountry.code, showNotification]
-  );
+  }, [eatInfo.dateKey, activeToken]);
 
   const recordPlatformTransaction = (payload: {
     id?: string;
@@ -854,7 +524,18 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }).catch(() => {});
   };
 
-  // Sync live Owner withdrawal approvals/rejections whenever Wallet opens
+  // Sync live Owner withdrawal approvals/rejections & instant auto-payout readiness
+  useEffect(() => {
+    fetch('/api/withdrawals/auto-payout-status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (typeof data?.activeReady === 'boolean') {
+          setInstantAutoPayoutReady(data.activeReady);
+        }
+      })
+      .catch(() => {});
+  }, [walletOpen, activeToken]);
+
   useEffect(() => {
     if (!walletOpen || !activeToken) return;
     fetch('/api/withdrawals/my', {
@@ -1330,7 +1011,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     if (!eligibility.allowed) {
-      showNotification(eligibility.reason || 'Daily 8:00 AM EAT task drop rule active.');
+      showNotification(eligibility.reason || 'Task is currently unavailable.');
       return;
     }
 
@@ -1480,15 +1161,6 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return false;
     }
 
-    if (!isOwner && kycStatus !== 'Approved') {
-      showNotification(
-        kycStatus === 'Pending'
-          ? `Your ${selectedCountry.idDocumentName} KYC verification is currently Pending Owner Approval.`
-          : `Strict KYC Required: Upload BOTH Front & Back photos of your ${selectedCountry.idDocumentName} and wait for Owner approval before requesting a PayPal withdrawal.`
-      );
-      return false;
-    }
-
     const cleanEmail = String(details || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       showNotification('Please provide a valid PayPal email address for withdrawal.');
@@ -1510,36 +1182,59 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       payoutHistory: [newRecord, ...prev.payoutHistory],
     }));
 
-    // Submit withdrawal to server-side Owner approval queue
-    fetch('/api/withdrawals/request', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-ea-country': selectedCountry.code,
-        'x-ea-verified': 'true',
-        ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
-      },
-      body: JSON.stringify({
-        id: newRecord.id,
-        amountUsd: amount,
-        method: 'PayPal',
-        accountDetails: cleanEmail,
-        countryCode: selectedCountry.code,
-      }),
-    })
-      .then(async (res) => {
+    // Submit withdrawal to server (instant auto-payout via PayPal when enabled & eligible, else Owner approval queue)
+    void (async () => {
+      try {
+        const tokenToSend = (await getFreshToken()) || activeToken;
+        const res = await fetch('/api/withdrawals/request', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-ea-country': selectedCountry.code,
+            'x-ea-verified': 'true',
+            ...(tokenToSend ? { Authorization: `Bearer ${tokenToSend}` } : {}),
+          },
+          body: JSON.stringify({
+            id: newRecord.id,
+            amountUsd: amount,
+            method: 'PayPal',
+            accountDetails: cleanEmail,
+            countryCode: selectedCountry.code,
+          }),
+        });
+        const data = await res.json().catch(() => null);
         if (!res.ok) {
-          const errData = await res.json().catch(() => null);
           setUserStats((prev) => ({
             ...prev,
             balance: +(prev.balance + newRecord.amount).toFixed(4),
             payoutHistory: prev.payoutHistory.filter((p) => p.id !== newRecord.id),
           }));
-          showNotification(errData?.error || 'Withdrawal request was rejected by server policy.');
-          void refreshKycStatus();
+          showNotification(data?.error || 'Withdrawal request was rejected by server policy.');
+          return;
         }
-      })
-      .catch(() => {});
+        if (data?.autoDisbursed && data?.withdrawal) {
+          const receipt = data.withdrawal.mpesaReceipt || data.transfer?.receiptCode;
+          setUserStats((prev) => ({
+            ...prev,
+            payoutHistory: prev.payoutHistory.map((p) =>
+              p.id === newRecord.id
+                ? {
+                    ...p,
+                    status: 'Completed',
+                    mpesaReceipt: receipt || p.mpesaReceipt,
+                    timestamp: 'Just now (Instant PayPal)',
+                  }
+                : p
+            ),
+          }));
+          showNotification(
+            `Instant PayPal Payout Sent! ${formatCurrencyFromUsd(amount, selectedCountry)} disbursed to ${cleanEmail}.${receipt ? ` Ref: ${receipt}` : ''}`
+          );
+        }
+      } catch {
+        // non-blocking network fallback
+      }
+    })();
 
     if (auth.currentUser?.emailVerified) {
       const wId = `wd_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
@@ -1713,8 +1408,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const chosenName = refereeName || pick.name;
     const chosenCountry = country || pick.country;
 
-    const commissionKes = 30; // 20% commission on referred PayPal activity
-    const earned = convertKesToUsd(commissionKes);
+    const bonusKes = REFERRAL_BONUS_KES; // Fixed 150 shillings per verified referral
+    const earned = convertKesToUsd(bonusKes);
 
     setUserStats((prev) => ({
       ...prev,
@@ -1728,9 +1423,9 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       refereeEmailMasked: pick.email,
       refereeCountry: chosenCountry,
       dateJoined: 'Just now',
-      passPurchased: 'Verified Contributor Task Activity',
-      passPrice: convertKesToUsd(150),
-      commissionRate: 0.2,
+      passPurchased: `Verified Referral Bonus (Fixed ${REFERRAL_BONUS_KES} Shillings)`,
+      passPrice: earned,
+      commissionRate: 1,
       commissionEarned: earned,
       paymentMethod: 'PayPal',
       status: 'Credited',
@@ -1742,20 +1437,21 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...prev,
       totalSignups: prev.totalSignups + 1,
       passesPurchasedCount: prev.passesPurchasedCount + 1,
+      commissionPercentage: REFERRAL_BONUS_KES,
       totalCommissionEarned: +(prev.totalCommissionEarned + earned).toFixed(4),
     }));
 
     recordPlatformTransaction({
       id: newRecord.transactionId,
       kind: 'referral_commission',
-      title: `20% Referral Commission · ${chosenName}`,
+      title: `Fixed Referral Bonus (KSh ${REFERRAL_BONUS_KES}) · ${chosenName}`,
       customerLabel: `${chosenName} (${chosenCountry})`,
       gatewayOrMethod: 'PayPal',
       currency: selectedCountry.currency,
       amountUsd: earned,
       status: 'Completed',
       reference: newRecord.transactionId,
-      metadata: { refereeCountry: chosenCountry },
+      metadata: { refereeCountry: chosenCountry, fixedBonusKes: REFERRAL_BONUS_KES },
     });
 
     try {
@@ -1763,7 +1459,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {}
 
     showNotification(
-      `Referral Commission! ${chosenName} completed verified onboarding. +${formatCurrencyFromUsd(earned, selectedCountry)} added to your wallet!`
+      `Referral Bonus! ${chosenName} completed verified onboarding. +${formatCurrencyFromUsd(earned, selectedCountry)} (${REFERRAL_BONUS_KES} shillings fixed bonus) added to your wallet!`
     );
   };
 
@@ -1798,11 +1494,6 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         simulateReferralActivity,
         dailyQuotaStatus,
         dailyDropInfo,
-        kycStatus,
-        kycRecord,
-        kycLoading,
-        refreshKycStatus,
-        submitKycVerification,
         streakModalOpen,
         setStreakModalOpen,
         advanceDailyStreak,
@@ -1823,6 +1514,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setPostTaskModalOpen,
         completeTask,
         requestPayout,
+        instantAutoPayoutReady,
         postTask,
         updateTask,
         deleteTask,

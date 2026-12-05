@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTasks } from '../context/TaskContext';
 import { useRegion } from '../context/RegionContext';
-import { EAST_AFRICA_COUNTRIES } from '../lib/eastAfrica';
+import { EAST_AFRICA_COUNTRIES, WITHDRAWAL_THRESHOLD_KES } from '../lib/eastAfrica';
 import {
   MessageSquareHeart,
   Star,
@@ -34,8 +34,8 @@ interface PublicTestimonial {
 
 const CATEGORIES = [
   'Overall Platform',
-  '8 AM Tasks & PayPal Payouts',
-  'Escrow Auctions (50% Deposit)',
+  'Free Tasks & PayPal Payouts',
+  'Product Auctions & Brand Sponsors',
   'Investment Pools',
   'Referrals & Community',
 ];
@@ -114,7 +114,7 @@ export const TestimonialsView: React.FC = () => {
 
     if (customerProfile?.deactivated) {
       setErrorMsg(
-        `Account deactivated: ${customerProfile.deactivatedReason || 'Contact Support (+254712727558).'}`
+        `Account deactivated: ${customerProfile.deactivatedReason || 'Please contact the Support Desk.'}`
       );
       return;
     }
@@ -206,7 +206,7 @@ export const TestimonialsView: React.FC = () => {
             <span>Customer Testimonials &amp; Reviews</span>
           </h1>
           <p className="text-sm text-slate-600 max-w-2xl">
-            Read real contributor experiences across East Africa or post your own verified review about 8:00 AM daily tasks, PayPal withdrawals from KSh 150, National ID KYC, 50% escrow auctions, and KES 50+ investment pools.
+            Read real contributor experiences across East Africa or post your own verified review about free 24/7 marketplace tasks, PayPal withdrawals from KSh {WITHDRAWAL_THRESHOLD_KES}, live product auctions, brand sponsorships, and KES 50+ investment pools.
           </p>
         </div>
 
@@ -332,7 +332,7 @@ export const TestimonialsView: React.FC = () => {
               type="text"
               value={headline}
               onChange={(e) => setHeadline(e.target.value)}
-              placeholder="e.g. Smooth PayPal payout after ID KYC approval"
+              placeholder="e.g. Smooth PayPal payout after reaching KSh 500"
               maxLength={120}
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 focus:border-blue-600 outline-hidden"
             />

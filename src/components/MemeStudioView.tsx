@@ -23,7 +23,7 @@ const PRESET_TEMPLATES = [
     id: 'tpl-3',
     name: 'Focus Workspace',
     url: 'https://images.unsplash.com/photo-1579202673506-ca3ce28943ef?w=600&auto=format&fit=crop&q=80',
-    defaultTop: 'CATCHING THE 8:00 AM EAT TASK DROP',
+    defaultTop: 'COMPLETING FREE 24/7 GIDEON TASKS',
     defaultBottom: 'AND CASHING OUT ON PAYPAL'
   },
   {

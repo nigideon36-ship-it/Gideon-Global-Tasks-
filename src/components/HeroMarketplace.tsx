@@ -155,7 +155,7 @@ export const HeroMarketplace: React.FC<Props> = ({
           </h1>
 
           <p className="text-slate-600 text-sm md:text-base leading-relaxed max-w-xl">
-            Exclusively built for remote earners and content creators across East Africa. Only 1 task drops daily at exactly 08:00 AM EAT with rewards set by each task&apos;s merchant — get paid for product Reels, Videos, Texts, Surveys &amp; Micro Tasks via PayPal.
+            Exclusively built for remote earners and content creators across East Africa. All marketplace tasks are 100% free and unlocked 24/7 anytime with rewards set by each task&apos;s merchant — get paid for product Reels, Videos, Texts, Surveys &amp; Micro Tasks via PayPal.
           </p>
 
           <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -209,15 +209,15 @@ export const HeroMarketplace: React.FC<Props> = ({
         </div>
         <div className="p-3 text-center border-r border-slate-100 last:border-r-0">
           <div className="text-xl md:text-2xl font-bold font-mono text-slate-900 tabular-nums">
-            08:00 AM EAT
+            24/7 Open
           </div>
-          <div className="text-xs text-slate-500 mt-0.5">1 Daily Task Drop</div>
+          <div className="text-xs text-slate-500 mt-0.5">All Tasks 100% Free</div>
         </div>
         <div className="p-3 text-center border-r border-slate-100 last:border-r-0">
           <div className="text-xl md:text-2xl font-bold font-mono text-slate-900 tabular-nums">
             {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}
           </div>
-          <div className="text-xs text-slate-500 mt-0.5">Min Withdrawal + ID KYC</div>
+          <div className="text-xs text-slate-500 mt-0.5">Min PayPal Withdrawal</div>
         </div>
         <div className="p-3 text-center">
           <div className="text-xl md:text-2xl font-bold font-mono text-emerald-600 tabular-nums">

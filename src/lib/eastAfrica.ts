@@ -150,10 +150,10 @@ export function isEastAfricaPhone(phone: string): boolean {
 }
 
 export const KES_PER_USD = 130;
-export const WITHDRAWAL_THRESHOLD_KES = 150;
-export const WITHDRAWAL_THRESHOLD_USD = +(WITHDRAWAL_THRESHOLD_KES / KES_PER_USD).toFixed(4); // 1.1538 USD = KSh 150
-export const PPV_RATE_PER_VIEW_KES = 5;
-export const PPV_STATUS_DURATION_HOURS = 24;
+export const WITHDRAWAL_THRESHOLD_KES = 500;
+export const WITHDRAWAL_THRESHOLD_USD = +(WITHDRAWAL_THRESHOLD_KES / KES_PER_USD).toFixed(4); // 3.8462 USD = KSh 500
+export const REFERRAL_BONUS_KES = 150;
+export const REFERRAL_BONUS_USD = +(REFERRAL_BONUS_KES / KES_PER_USD).toFixed(4); // 1.1538 USD = KSh 150
 
 export function meetsWithdrawalThreshold(usdAmount: number): boolean {
   const n = Number(usdAmount);

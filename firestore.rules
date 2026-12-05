@@ -61,12 +61,12 @@ service cloud.firestore {
         && data.completedAt is timestamp;
     }
 
-    // PayPal-only withdrawals starting from 150 shillings (1.1538 USD)
+    // PayPal-only withdrawals starting from 500 shillings (3.8462 USD)
     function isValidWithdrawal(data) {
       return data.keys().hasAll(['userUid', 'amount', 'method', 'details', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['userUid', 'amount', 'method', 'details', 'status', 'createdAt', 'updatedAt'])
         && data.userUid is string && data.userUid.size() >= 1 && data.userUid.size() <= 128
-        && data.amount is number && data.amount >= 1.15
+        && data.amount is number && data.amount >= 3.84
         && data.method == 'PayPal'
         && data.details is string && data.details.size() >= 5 && data.details.size() <= 200
         && data.details.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
@@ -86,7 +86,7 @@ service cloud.firestore {
         && data.id is string && data.id == withdrawalId && data.id.size() >= 1 && data.id.size() <= 64
         && data.userUid is string && data.userUid.size() >= 1 && data.userUid.size() <= 128
         && data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 4
-        && data.amountUsd is number && data.amountUsd >= 1.15
+        && data.amountUsd is number && data.amountUsd >= 3.84
         && data.method == 'PayPal'
         && data.accountDetails is string && data.accountDetails.size() >= 5 && data.accountDetails.size() <= 200
         && data.accountDetails.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
@@ -98,35 +98,6 @@ service cloud.firestore {
         && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 200))
         && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 200))
         && data.createdAt is string && data.createdAt.size() <= 64
-        && data.updatedAt is string && data.updatedAt.size() <= 64;
-    }
-
-    // Strict KYC: requires both Front & Back National ID uploaded flags & SHA-256 digests
-    function isValidKycVerification(data, userId) {
-      return data.keys().hasAll([
-          'uid', 'countryCode', 'idDocumentName', 'fullNameOnId', 'idNumber',
-          'frontImageUploaded', 'backImageUploaded', 'frontImageSha256', 'backImageSha256',
-          'status', 'submittedAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'uid', 'countryCode', 'idDocumentName', 'fullNameOnId', 'idNumber',
-          'frontImageUploaded', 'backImageUploaded', 'frontImageSha256', 'backImageSha256',
-          'status', 'rejectionReason', 'reviewedBy', 'reviewedAt', 'submittedAt', 'updatedAt'
-        ])
-        && data.uid is string && data.uid == userId && data.uid.size() >= 1 && data.uid.size() <= 128
-        && data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 4
-        && data.idDocumentName is string && data.idDocumentName.size() >= 3 && data.idDocumentName.size() <= 120
-        && data.fullNameOnId is string && data.fullNameOnId.size() >= 2 && data.fullNameOnId.size() <= 120
-        && data.idNumber is string && data.idNumber.size() >= 4 && data.idNumber.size() <= 64
-        && data.frontImageUploaded is bool && data.frontImageUploaded == true
-        && data.backImageUploaded is bool && data.backImageUploaded == true
-        && data.frontImageSha256 is string && data.frontImageSha256.size() >= 32 && data.frontImageSha256.size() <= 128
-        && data.backImageSha256 is string && data.backImageSha256.size() >= 32 && data.backImageSha256.size() <= 128
-        && data.status in ['Pending', 'Approved', 'Rejected']
-        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
-        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 200))
-        && (!('reviewedAt' in data) || (data.reviewedAt is string && data.reviewedAt.size() <= 64))
-        && data.submittedAt is string && data.submittedAt.size() <= 64
         && data.updatedAt is string && data.updatedAt.size() <= 64;
     }
 
@@ -274,13 +245,12 @@ service cloud.firestore {
         && (!('activePackageId' in data) || data.activePackageId == null || (data.activePackageId is string && data.activePackageId.size() <= 32));
     }
 
-    // Product Auctions with mandatory 50% PayPal Security Escrow Deposit
+    // Direct Product Auctions (no upfront escrow deposit required)
     function isValidAuction(data, auctionId) {
       return data.keys().hasAll([
           'id', 'sellerUid', 'sellerName', 'sellerCountryCode', 'title', 'description',
           'category', 'condition', 'location', 'imageUrls', 'startingBidKes', 'currentBidKes',
-          'bidCount', 'bids', 'status', 'escrowDepositPct', 'escrowDepositKes',
-          'sellerDepositPaypalRef', 'escrowStatus', 'bidderDeposits', 'endsAt', 'createdAt', 'updatedAt'
+          'bidCount', 'bids', 'status', 'endsAt', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'id', 'sellerUid', 'sellerName', 'sellerPhone', 'sellerCountryCode',
@@ -289,8 +259,6 @@ service cloud.firestore {
           'buyNowKes', 'buyNowUsd', 'currentBidKes', 'currentBidUsd',
           'highestBidderUid', 'highestBidderName', 'highestBidderPhone',
           'bidCount', 'bids', 'status', 'featured', 'deliveryTerms',
-          'escrowDepositPct', 'escrowDepositKes', 'escrowDepositUsd',
-          'sellerDepositPaypalRef', 'escrowStatus', 'escrowResolutionNote', 'bidderDeposits',
           'endsAt', 'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id == auctionId && data.id.size() >= 1 && data.id.size() <= 64
@@ -311,54 +279,12 @@ service cloud.firestore {
         && data.status in ['Live', 'Sold', 'Ended', 'Cancelled', 'Suspended']
         && (!('featured' in data) || data.featured is bool)
         && (!('deliveryTerms' in data) || (data.deliveryTerms is string && data.deliveryTerms.size() <= 240))
-        && data.escrowDepositPct == 50
-        && data.escrowDepositKes is number && data.escrowDepositKes >= 25
-        && (!('escrowDepositUsd' in data) || (data.escrowDepositUsd is number && data.escrowDepositUsd > 0))
-        && data.sellerDepositPaypalRef is string && data.sellerDepositPaypalRef.size() >= 3 && data.sellerDepositPaypalRef.size() <= 120
-        && data.escrowStatus in ['Held in Escrow', 'Released to Seller', 'Compensated Buyer', 'Compensated Seller', 'Disputed']
-        && (!('escrowResolutionNote' in data) || (data.escrowResolutionNote is string && data.escrowResolutionNote.size() <= 300))
-        && data.bidderDeposits is map
         && (!('highestBidderUid' in data) || (data.highestBidderUid is string && data.highestBidderUid.size() <= 128))
         && (!('highestBidderName' in data) || (data.highestBidderName is string && data.highestBidderName.size() <= 80))
         && (!('highestBidderPhone' in data) || (data.highestBidderPhone is string && data.highestBidderPhone.size() <= 40))
         && data.endsAt is string && data.endsAt.size() <= 64
         && data.createdAt is string && data.createdAt.size() <= 64
         && data.updatedAt is string && data.updatedAt.size() <= 64;
-    }
-
-    function isValidPpvPost(data, postId) {
-      return data.keys().hasAll([
-          'id', 'authorUid', 'authorName', 'countryCode', 'mediaType', 'category',
-          'caption', 'mediaUrl', 'ratePerViewKes', 'viewsCount', 'viewedByUids',
-          'pendingEarningsKes', 'paidOutKes', 'paidOut', 'status', 'createdAt', 'expiresAt'
-        ])
-        && data.keys().hasOnly([
-          'id', 'authorUid', 'authorName', 'countryCode', 'city', 'mediaType', 'category',
-          'caption', 'mediaUrl', 'mimeType', 'ratePerViewKes', 'viewsCount', 'viewedByUids',
-          'pendingEarningsKes', 'paidOutKes', 'paidOut', 'status', 'payoutTransactionId',
-          'createdAt', 'expiresAt', 'paidOutAt'
-        ])
-        && data.id is string && data.id == postId && data.id.size() >= 1 && data.id.size() <= 64
-        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
-        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
-        && data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 4
-        && (!('city' in data) || (data.city is string && data.city.size() <= 60))
-        && data.mediaType in ['photo', 'video']
-        && data.category in ['Funny Video', 'Funny Photo', 'My Photo', 'My Video']
-        && data.caption is string && data.caption.size() >= 3 && data.caption.size() <= 280
-        && data.mediaUrl is string && data.mediaUrl.size() >= 3 && data.mediaUrl.size() <= 300
-        && (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 64))
-        && data.ratePerViewKes == 5
-        && data.viewsCount is number && data.viewsCount >= 0
-        && data.viewedByUids is list && data.viewedByUids.size() <= 5000
-        && data.pendingEarningsKes is number && data.pendingEarningsKes >= 0
-        && data.paidOutKes is number && data.paidOutKes >= 0
-        && data.paidOut is bool
-        && data.status in ['Active (24h Live)', 'Settled & Paid']
-        && (!('payoutTransactionId' in data) || (data.payoutTransactionId is string && data.payoutTransactionId.size() <= 80))
-        && data.createdAt is string && data.createdAt.size() <= 64
-        && data.expiresAt is string && data.expiresAt.size() <= 64
-        && (!('paidOutAt' in data) || (data.paidOutAt is string && data.paidOutAt.size() <= 64));
     }
 
     // Merchant/Task rewards are uncapped (>= 10 KES minimum)
@@ -382,6 +308,163 @@ service cloud.firestore {
         && (!('lastNotifiedAt' in data) || (data.lastNotifiedAt is string && data.lastNotifiedAt.size() <= 64))
         && data.createdAt is string && data.createdAt.size() <= 64
         && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidBrandCampaign(data, campaignId) {
+      return data.keys().hasAll([
+          'id', 'brandName', 'brandWebsite', 'brandContactEmail', 'brandPayPalEmail',
+          'industry', 'regionScope', 'title', 'brief', 'deliverables', 'platforms',
+          'creatorPayoutUsd', 'platformFeePercent', 'ownerCommissionPerApprovalUsd',
+          'ownerPayPalEmail', 'maxCreators', 'approvedCount', 'paidCount', 'status',
+          'manageAccessTokenHash', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'brandUid', 'brandName', 'brandWebsite', 'brandContactEmail', 'brandPayPalEmail',
+          'industry', 'regionScope', 'title', 'brief', 'deliverables', 'platforms', 'hashtags',
+          'creatorPayoutUsd', 'platformFeePercent', 'ownerCommissionPerApprovalUsd',
+          'ownerPayPalEmail', 'maxCreators', 'approvedCount', 'paidCount', 'status',
+          'manageAccessTokenHash', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == campaignId && data.id.size() >= 1 && data.id.size() <= 64
+        && (!('brandUid' in data) || (data.brandUid is string && data.brandUid.size() <= 128))
+        && data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 100
+        && data.brandWebsite is string && data.brandWebsite.size() >= 8 && data.brandWebsite.size() <= 260
+        && data.brandContactEmail is string && data.brandContactEmail.size() >= 5 && data.brandContactEmail.size() <= 200
+        && data.brandPayPalEmail is string && data.brandPayPalEmail.size() >= 5 && data.brandPayPalEmail.size() <= 200
+        && data.industry is string && data.industry.size() <= 80
+        && data.regionScope is string && data.regionScope.size() <= 80
+        && data.title is string && data.title.size() >= 6 && data.title.size() <= 140
+        && data.brief is string && data.brief.size() >= 20 && data.brief.size() <= 2500
+        && data.deliverables is string && data.deliverables.size() >= 8 && data.deliverables.size() <= 800
+        && data.platforms is list && data.platforms.size() >= 1 && data.platforms.size() <= 7
+        && (!('hashtags' in data) || (data.hashtags is string && data.hashtags.size() <= 200))
+        && data.creatorPayoutUsd is number && data.creatorPayoutUsd >= 2 && data.creatorPayoutUsd <= 25000
+        && data.platformFeePercent == 15
+        && data.ownerCommissionPerApprovalUsd is number && data.ownerCommissionPerApprovalUsd >= 0
+        && data.ownerPayPalEmail is string && data.ownerPayPalEmail.size() >= 5 && data.ownerPayPalEmail.size() <= 200
+        && data.maxCreators is number && data.maxCreators >= 1 && data.maxCreators <= 500
+        && data.approvedCount is number && data.approvedCount >= 0
+        && data.paidCount is number && data.paidCount >= 0
+        && data.status in ['Active', 'Paused', 'Completed']
+        && data.manageAccessTokenHash is string && data.manageAccessTokenHash.size() >= 32 && data.manageAccessTokenHash.size() <= 128
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidBrandApplication(data, campaignId, applicationId) {
+      return data.keys().hasAll([
+          'id', 'campaignId', 'creatorUid', 'creatorName', 'creatorEmail', 'creatorCountryCode',
+          'creatorPayPalEmail', 'socialPlatform', 'socialHandle', 'profileUrl', 'followersCount',
+          'pitch', 'status', 'creatorPayoutUsd', 'ownerCommissionUsd', 'ownerPayPalEmail',
+          'commissionStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'campaignId', 'creatorUid', 'creatorName', 'creatorEmail', 'creatorCountryCode',
+          'creatorPayPalEmail', 'socialPlatform', 'socialHandle', 'profileUrl', 'followersCount',
+          'pitch', 'deliverableUrl', 'deliverableNote', 'deliverableSubmittedAt', 'status',
+          'creatorPayoutUsd', 'ownerCommissionUsd', 'ownerPayPalEmail', 'commissionStatus',
+          'commissionOrderId', 'commissionApproveUrl', 'commissionPayPalMeUrl',
+          'commissionPaypalTxnId', 'commissionPaidAt', 'brandApprovedPaymentAt', 'brandNote',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == applicationId && data.id.size() >= 1 && data.id.size() <= 64
+        && data.campaignId is string && data.campaignId == campaignId
+        && data.creatorUid is string && data.creatorUid.size() >= 1 && data.creatorUid.size() <= 128
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 90
+        && data.creatorEmail is string && data.creatorEmail.size() >= 3 && data.creatorEmail.size() <= 200
+        && data.creatorCountryCode is string && data.creatorCountryCode.size() >= 2 && data.creatorCountryCode.size() <= 4
+        && data.creatorPayPalEmail is string && data.creatorPayPalEmail.size() >= 5 && data.creatorPayPalEmail.size() <= 200
+        && data.socialPlatform is string && data.socialPlatform.size() <= 32
+        && data.socialHandle is string && data.socialHandle.size() >= 2 && data.socialHandle.size() <= 80
+        && data.profileUrl is string && data.profileUrl.size() >= 8 && data.profileUrl.size() <= 260
+        && data.followersCount is number && data.followersCount >= 0
+        && data.pitch is string && data.pitch.size() >= 15 && data.pitch.size() <= 1000
+        && (!('deliverableUrl' in data) || (data.deliverableUrl is string && data.deliverableUrl.size() <= 320))
+        && (!('deliverableNote' in data) || (data.deliverableNote is string && data.deliverableNote.size() <= 600))
+        && (!('deliverableSubmittedAt' in data) || (data.deliverableSubmittedAt is string && data.deliverableSubmittedAt.size() <= 64))
+        && data.status in ['Applied', 'Accepted', 'Deliverable Submitted', 'Payment Approved (15% Fee Pending)', 'Paid & Commission Settled', 'Rejected']
+        && data.creatorPayoutUsd is number && data.creatorPayoutUsd >= 2
+        && data.ownerCommissionUsd is number && data.ownerCommissionUsd >= 0
+        && data.ownerPayPalEmail is string && data.ownerPayPalEmail.size() <= 200
+        && data.commissionStatus in ['Unpaid', 'Order Created', 'Paid to nigideon36@gmail.com']
+        && (!('commissionOrderId' in data) || (data.commissionOrderId is string && data.commissionOrderId.size() <= 120))
+        && (!('commissionApproveUrl' in data) || (data.commissionApproveUrl is string && data.commissionApproveUrl.size() <= 400))
+        && (!('commissionPayPalMeUrl' in data) || (data.commissionPayPalMeUrl is string && data.commissionPayPalMeUrl.size() <= 300))
+        && (!('commissionPaypalTxnId' in data) || (data.commissionPaypalTxnId is string && data.commissionPaypalTxnId.size() <= 80))
+        && (!('commissionPaidAt' in data) || (data.commissionPaidAt is string && data.commissionPaidAt.size() <= 64))
+        && (!('brandApprovedPaymentAt' in data) || (data.brandApprovedPaymentAt is string && data.brandApprovedPaymentAt.size() <= 64))
+        && (!('brandNote' in data) || (data.brandNote is string && data.brandNote.size() <= 400))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidChatProfile(data, profileId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'isOnline', 'lastSeenAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'countryCode', 'role', 'isOnline', 'lastSeenAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == profileId && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 4))
+        && data.role in ['customer', 'owner']
+        && data.isOnline is bool
+        && data.lastSeenAt is string && data.lastSeenAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidChat(data, chatId) {
+      return data.keys().hasAll([
+          'id', 'name', 'isGroup', 'isPinned', 'isPublicGroup', 'participantUids',
+          'createdBy', 'lastMessage', 'lastMessageType', 'lastMessageAt', 'lastMessageMs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'isGroup', 'isPinned', 'isPublicGroup', 'participantUids',
+          'participantMeta', 'createdBy', 'lastMessage', 'lastMessageType', 'lastMessageAt',
+          'lastMessageMs', 'lastSenderUid', 'lastSenderName', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == chatId && data.id.size() >= 1 && data.id.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.isGroup is bool
+        && data.isPinned is bool
+        && data.isPublicGroup is bool
+        && data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 50 && data.participantUids[0] is string
+        && (!('participantMeta' in data) || data.participantMeta is map)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.lastMessage is string && data.lastMessage.size() <= 500
+        && data.lastMessageType in ['text', 'voice', 'system']
+        && data.lastMessageAt is string && data.lastMessageAt.size() <= 64
+        && data.lastMessageMs is number && data.lastMessageMs >= 0
+        && (!('lastSenderUid' in data) || (data.lastSenderUid is string && data.lastSenderUid.size() <= 128))
+        && (!('lastSenderName' in data) || (data.lastSenderName is string && data.lastSenderName.size() <= 100))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidMessage(data, messageId) {
+      return data.keys().hasAll([
+          'id', 'chatId', 'senderUid', 'senderName', 'type', 'text',
+          'isPublicChat', 'chatParticipantUids', 'createdAt', 'createdAtMs'
+        ])
+        && data.keys().hasOnly([
+          'id', 'chatId', 'senderUid', 'senderName', 'senderPhotoUrl', 'type', 'text',
+          'audioUrl', 'audioDurationSec', 'isPublicChat', 'chatParticipantUids',
+          'createdAt', 'createdAtMs'
+        ])
+        && data.id is string && data.id == messageId && data.id.size() >= 1 && data.id.size() <= 128
+        && data.chatId is string && data.chatId.size() >= 1 && data.chatId.size() <= 128
+        && data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+        && (!('senderPhotoUrl' in data) || (data.senderPhotoUrl is string && data.senderPhotoUrl.size() <= 500))
+        && data.type in ['text', 'voice']
+        && data.text is string && data.text.size() <= 2000
+        && (!('audioUrl' in data) || (data.audioUrl is string && data.audioUrl.size() <= 500))
+        && (!('audioDurationSec' in data) || (data.audioDurationSec is number && data.audioDurationSec >= 0 && data.audioDurationSec <= 300))
+        && data.isPublicChat is bool
+        && data.chatParticipantUids is list && data.chatParticipantUids.size() >= 1 && data.chatParticipantUids.size() <= 50 && data.chatParticipantUids[0] is string
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.createdAtMs is number && data.createdAtMs >= 0;
     }
 
     // Users collection: PII strictly isolated to document owner or Platform Owner
@@ -430,7 +513,7 @@ service cloud.firestore {
       allow update, delete: if isValidId(taskId) && isPlatformOwner();
     }
 
-    // Withdrawals: PayPal-only >= KSh 150 (1.1538 USD) + KYC Approved guard when KYC doc is synced
+    // Withdrawals: PayPal-only >= KSh 500 (3.8462 USD)
     match /withdrawals/{withdrawalId} {
       allow get: if isValidId(withdrawalId) && (
         isPlatformOwner() || (isVerifiedUser() && existing().userUid == request.auth.uid)
@@ -442,11 +525,7 @@ service cloud.firestore {
         && incoming().userUid == request.auth.uid
         && incoming().status == 'Pending'
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && (
-          !exists(/databases/$(database)/documents/kyc_verifications/$(request.auth.uid)) ||
-          get(/databases/$(database)/documents/kyc_verifications/$(request.auth.uid)).data.status == 'Approved'
-        );
+        && incoming().updatedAt == request.time;
       allow update, delete: if isValidId(withdrawalId) && isPlatformOwner();
     }
 
@@ -462,20 +541,6 @@ service cloud.firestore {
         && incoming().userUid == request.auth.uid
         && incoming().status == 'Processing';
       allow update, delete: if isValidId(withdrawalId) && isPlatformOwner();
-    }
-
-    // KYC Verifications: Both Front & Back National ID metadata strictly isolated to user or Platform Owner
-    match /kyc_verifications/{userId} {
-      allow get: if isValidId(userId) && (
-        isPlatformOwner() || (isVerifiedUser() && request.auth.uid == userId)
-      );
-      allow list: if isPlatformOwner();
-      allow create: if isValidId(userId)
-        && isVerifiedUser()
-        && isValidKycVerification(incoming(), userId)
-        && request.auth.uid == userId
-        && incoming().status == 'Pending';
-      allow update, delete: if isValidId(userId) && isPlatformOwner();
     }
 
     // Marketplace Tasks: Publicly readable, ONLY Platform Owner (nigideon36@gmail.com) can create, edit, or delete
@@ -586,7 +651,7 @@ service cloud.firestore {
       allow delete: if isValidId(stateId) && isPlatformOwner();
     }
 
-    // Auctions: Mandatory 50% PayPal Escrow Deposit for Seller & Buyer/Bidder trustworthiness; Owner can resolve/release/compensate escrow
+    // Auctions: Direct community product auctions; Platform Owner retains moderation oversight
     match /auctions/{auctionId} {
       allow get: if isValidId(auctionId) && (
         isPlatformOwner() || existing().status != 'Suspended'
@@ -599,7 +664,6 @@ service cloud.firestore {
           isPlatformOwner() || (
             incoming().sellerUid == request.auth.uid
             && incoming().status == 'Live'
-            && incoming().escrowStatus == 'Held in Escrow'
             && incoming().bidCount == 0
             && (!('featured' in incoming()) || incoming().featured == false)
           )
@@ -610,9 +674,7 @@ service cloud.firestore {
           isPlatformOwner() || (
             isVerifiedUser()
             && !incoming().diff(existing()).affectedKeys().hasAny([
-              'id', 'sellerUid', 'featured', 'createdAt',
-              'escrowDepositPct', 'escrowDepositKes', 'escrowDepositUsd',
-              'sellerDepositPaypalRef', 'escrowStatus', 'escrowResolutionNote'
+              'id', 'sellerUid', 'featured', 'createdAt'
             ])
             && (
               (
@@ -623,7 +685,7 @@ service cloud.firestore {
                 && incoming().diff(existing()).affectedKeys().hasOnly([
                   'currentBidKes', 'currentBidUsd', 'highestBidderUid',
                   'highestBidderName', 'highestBidderPhone', 'bidCount',
-                  'bids', 'bidderDeposits', 'status', 'endsAt', 'updatedAt'
+                  'bids', 'status', 'endsAt', 'updatedAt'
                 ])
                 && incoming().currentBidKes >= existing().currentBidKes
                 && incoming().bidCount >= existing().bidCount
@@ -633,44 +695,6 @@ service cloud.firestore {
         );
       allow delete: if isValidId(auctionId) && (
         isPlatformOwner() || (isVerifiedUser() && existing().sellerUid == request.auth.uid && existing().bidCount == 0)
-      );
-    }
-
-    // Pay-Per-View Status Posts (Free 24h status uploads · 5 shillings/view inside platform · auto-paid after 24h)
-    match /ppv_posts/{postId} {
-      allow get: if isValidId(postId);
-      allow list: if true;
-      allow create: if isValidId(postId)
-        && isVerifiedUser()
-        && isValidPpvPost(incoming(), postId)
-        && (
-          isPlatformOwner() || (
-            incoming().authorUid == request.auth.uid
-            && incoming().viewsCount == 0
-            && incoming().pendingEarningsKes == 0
-            && incoming().paidOutKes == 0
-            && incoming().paidOut == false
-            && incoming().status == 'Active (24h Live)'
-          )
-        );
-      allow update: if isValidId(postId)
-        && isValidPpvPost(incoming(), postId)
-        && (
-          isPlatformOwner() || (
-            isVerifiedUser()
-            && existing().paidOut == false
-            && incoming().paidOut == false
-            && incoming().paidOutKes == existing().paidOutKes
-            && incoming().status == existing().status
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'viewsCount', 'viewedByUids', 'pendingEarningsKes'
-            ])
-            && incoming().viewsCount == existing().viewsCount + 1
-            && incoming().pendingEarningsKes == (existing().viewsCount + 1) * 5
-          )
-        );
-      allow delete: if isValidId(postId) && (
-        isPlatformOwner() || (isVerifiedUser() && existing().authorUid == request.auth.uid)
       );
     }
 
@@ -707,6 +731,180 @@ service cloud.firestore {
       allow delete: if isValidId(subscriptionId) && (
         isPlatformOwner() || (isVerifiedUser() && request.auth.uid == subscriptionId)
       );
+    }
+
+    // Global Brand Sponsorship Campaigns: PII-sensitive contacts & key hashes strictly restricted to campaign brandUid or Platform Owner
+    match /brand_campaigns/{campaignId} {
+      allow get: if isValidId(campaignId) && (
+        isPlatformOwner() || (isVerifiedUser() && existing().brandUid == request.auth.uid)
+      );
+      allow list: if isPlatformOwner() || (isVerifiedUser() && resource.data.brandUid == request.auth.uid);
+      allow create: if isValidId(campaignId)
+        && isVerifiedUser()
+        && isValidBrandCampaign(incoming(), campaignId)
+        && (
+          isPlatformOwner() || (
+            incoming().brandUid == request.auth.uid
+            && incoming().approvedCount == 0
+            && incoming().paidCount == 0
+            && incoming().status == 'Active'
+          )
+        );
+      allow update: if isValidId(campaignId)
+        && isVerifiedUser()
+        && isValidBrandCampaign(incoming(), campaignId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && (
+          isPlatformOwner() || (
+            existing().brandUid == request.auth.uid
+            && incoming().brandUid == existing().brandUid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(campaignId) && isPlatformOwner();
+
+      match /applications/{applicationId} {
+        allow get: if isValidId(campaignId) && isValidId(applicationId) && (
+          isPlatformOwner()
+          || (isVerifiedUser() && existing().creatorUid == request.auth.uid)
+          || (
+            isVerifiedUser()
+            && exists(/databases/$(database)/documents/brand_campaigns/$(campaignId))
+            && get(/databases/$(database)/documents/brand_campaigns/$(campaignId)).data.brandUid == request.auth.uid
+          )
+        );
+        allow list: if isValidId(campaignId) && (
+          isPlatformOwner()
+          || (isVerifiedUser() && resource.data.creatorUid == request.auth.uid)
+          || (
+            isVerifiedUser()
+            && exists(/databases/$(database)/documents/brand_campaigns/$(campaignId))
+            && get(/databases/$(database)/documents/brand_campaigns/$(campaignId)).data.brandUid == request.auth.uid
+          )
+        );
+        allow create: if isValidId(campaignId)
+          && isValidId(applicationId)
+          && isVerifiedUser()
+          && isValidBrandApplication(incoming(), campaignId, applicationId)
+          && (
+            isPlatformOwner() || (
+              incoming().creatorUid == request.auth.uid
+              && incoming().status == 'Applied'
+              && incoming().commissionStatus == 'Unpaid'
+            )
+          );
+        allow update: if isValidId(campaignId)
+          && isValidId(applicationId)
+          && isVerifiedUser()
+          && isValidBrandApplication(incoming(), campaignId, applicationId)
+          && incoming().id == existing().id
+          && incoming().campaignId == existing().campaignId
+          && incoming().creatorUid == existing().creatorUid
+          && incoming().createdAt == existing().createdAt
+          && (
+            isPlatformOwner() || (
+              existing().creatorUid == request.auth.uid
+              && existing().status != 'Rejected'
+              && existing().status != 'Paid & Commission Settled'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'deliverableUrl', 'deliverableNote', 'deliverableSubmittedAt', 'status', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(campaignId) && isValidId(applicationId) && isPlatformOwner();
+      }
+    }
+
+    // Non-PII Creator Directory Profiles & Live Presence for /chat
+    match /chat_profiles/{profileId} {
+      allow get: if isValidId(profileId) && isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isValidId(profileId)
+        && isVerifiedUser()
+        && isValidChatProfile(incoming(), profileId)
+        && (isPlatformOwner() || (request.auth.uid == profileId && incoming().role == 'customer'));
+      allow update: if isValidId(profileId)
+        && isVerifiedUser()
+        && isValidChatProfile(incoming(), profileId)
+        && incoming().uid == existing().uid
+        && (isPlatformOwner() || (request.auth.uid == profileId && incoming().role == existing().role));
+      allow delete: if isValidId(profileId) && isPlatformOwner();
+    }
+
+    // Real-Time WhatsApp-Style Chats Collection
+    match /chats/{chatId} {
+      allow get: if isValidId(chatId) && isVerifiedUser() && (
+        isPlatformOwner()
+        || existing().isPublicGroup == true
+        || request.auth.uid in existing().participantUids
+      );
+      allow list: if isVerifiedUser() && (
+        isPlatformOwner()
+        || resource.data.isPublicGroup == true
+        || request.auth.uid in resource.data.participantUids
+      );
+      allow create: if isValidId(chatId)
+        && isVerifiedUser()
+        && isValidChat(incoming(), chatId)
+        && (
+          isPlatformOwner() || (
+            incoming().createdBy == request.auth.uid
+            && request.auth.uid in incoming().participantUids
+            && (
+              chatId == 'gideon-global-tasks-jobs'
+                ? (incoming().isPublicGroup == true && incoming().isPinned == true && incoming().isGroup == true)
+                : (incoming().isPublicGroup == false && incoming().isPinned == false)
+            )
+          )
+        );
+      allow update: if isValidId(chatId)
+        && isVerifiedUser()
+        && isValidChat(incoming(), chatId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (
+          isPlatformOwner() || (
+            (existing().isPublicGroup == true || request.auth.uid in existing().participantUids)
+            && incoming().isPublicGroup == existing().isPublicGroup
+            && incoming().isPinned == existing().isPinned
+            && incoming().isGroup == existing().isGroup
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessage', 'lastMessageType', 'lastMessageAt', 'lastMessageMs',
+              'lastSenderUid', 'lastSenderName', 'participantUids', 'participantMeta', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(chatId) && isPlatformOwner();
+    }
+
+    // Real-Time Messages Collection (Text & Voice Notes)
+    match /messages/{messageId} {
+      allow get: if isValidId(messageId) && isVerifiedUser() && (
+        isPlatformOwner()
+        || existing().isPublicChat == true
+        || request.auth.uid in existing().chatParticipantUids
+      );
+      allow list: if isVerifiedUser() && (
+        isPlatformOwner()
+        || resource.data.isPublicChat == true
+        || request.auth.uid in resource.data.chatParticipantUids
+      );
+      allow create: if isValidId(messageId)
+        && isVerifiedUser()
+        && isValidMessage(incoming(), messageId)
+        && incoming().senderUid == request.auth.uid
+        && exists(/databases/$(database)/documents/chats/$(incoming().chatId))
+        && (
+          get(/databases/$(database)/documents/chats/$(incoming().chatId)).data.isPublicGroup == true
+            ? incoming().isPublicChat == true
+            : (
+              incoming().isPublicChat == false
+              && request.auth.uid in get(/databases/$(database)/documents/chats/$(incoming().chatId)).data.participantUids
+            )
+        );
+      allow update, delete: if isValidId(messageId) && isPlatformOwner();
     }
   }
 }

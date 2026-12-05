@@ -3,6 +3,7 @@ import { useTasks } from '../context/TaskContext';
 import { useAuth } from '../context/AuthContext';
 import { useRegion } from '../context/RegionContext';
 import {
+  WITHDRAWAL_THRESHOLD_KES,
   WITHDRAWAL_THRESHOLD_USD,
   meetsWithdrawalThreshold,
   convertUsdToLocal,
@@ -13,7 +14,7 @@ import { WithdrawalEligibilityGate } from './WithdrawalEligibilityGate';
 import { X, Wallet, ArrowUpRight, ShieldCheck, CheckCircle2, AlertCircle, Lock, Globe, Clock } from 'lucide-react';
 
 export const WalletModal: React.FC = () => {
-  const { userStats, walletOpen, setWalletOpen, requestPayout, kycStatus } = useTasks();
+  const { userStats, walletOpen, setWalletOpen, requestPayout, instantAutoPayoutReady } = useTasks();
   const { customerProfile, openMyAccount } = useAuth();
   const { selectedCountry } = useRegion();
 
@@ -62,7 +63,7 @@ export const WalletModal: React.FC = () => {
     setSuccessMsg(null);
 
     if (numLocalAmount < minLocalAmount) {
-      setErrorMsg(`Withdrawals start from ${thresholdLabel} (150 shillings). Continue completing free tasks to reach ${thresholdLabel}.`);
+      setErrorMsg(`Withdrawals start from ${thresholdLabel} (${WITHDRAWAL_THRESHOLD_KES} shillings). Continue completing free tasks to reach ${thresholdLabel}.`);
       return;
     }
 
@@ -80,7 +81,9 @@ export const WalletModal: React.FC = () => {
     const success = requestPayout(resolvedUsdAmount, 'PayPal', emailClean);
     if (success) {
       setSuccessMsg(
-        `${formatCurrencyFromUsd(resolvedUsdAmount, selectedCountry)} payout submitted via PayPal (${emailClean})! Pending Owner verification.`
+        instantAutoPayoutReady
+          ? `${formatCurrencyFromUsd(resolvedUsdAmount, selectedCountry)} Instant PayPal Auto-Payout dispatched to ${emailClean}! Check history below for your PayPal receipt.`
+          : `${formatCurrencyFromUsd(resolvedUsdAmount, selectedCountry)} payout submitted via PayPal (${emailClean})! Pending Owner verification.`
       );
       setAmount(String(minLocalAmount));
     }
@@ -103,8 +106,6 @@ export const WalletModal: React.FC = () => {
                 <span>Gateway: <strong className="text-sky-700">PayPal Only</strong></span>
                 <span aria-hidden="true">·</span>
                 <span>Minimum Withdrawal: <strong className="text-slate-900 font-mono">{thresholdLabel}</strong></span>
-                <span aria-hidden="true">·</span>
-                <span>KYC: <strong className={kycStatus === 'Approved' ? 'text-emerald-700' : 'text-amber-700'}>{kycStatus}</strong></span>
               </div>
             </div>
           </div>
@@ -118,7 +119,7 @@ export const WalletModal: React.FC = () => {
 
         {/* Modal content */}
         <div className="p-6 overflow-y-auto space-y-6">
-          {/* Open Access + Strict KYC Policy Banner */}
+          {/* Open Access & PayPal Policy Banner */}
           <div className="p-4 bg-sky-50/70 border border-sky-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2.5">
               <Globe className="w-4 h-4 text-sky-700 shrink-0" />
@@ -127,7 +128,7 @@ export const WalletModal: React.FC = () => {
                   100% Free Task Access · Withdrawals via PayPal from {thresholdLabel}
                 </span>
                 <p className="text-slate-600 text-[11px]">
-                  No Worker Pass required. Strict KYC required: upload Front &amp; Back of your {selectedCountry.idDocumentName} in My Account or below before withdrawing.
+                  No Worker Pass or KYC documents required. Save and lock your PayPal email in My Account before withdrawing.
                 </p>
               </div>
             </div>
@@ -139,7 +140,7 @@ export const WalletModal: React.FC = () => {
               }}
               className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold whitespace-nowrap shadow-xs cursor-pointer"
             >
-              Manage KYC &amp; PayPal Email
+              Manage My Account &amp; PayPal Email
             </button>
           </div>
 
@@ -184,7 +185,7 @@ export const WalletModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Strict Withdrawal Eligibility Gate (150 Shillings Min + Approved Front/Back National ID KYC) */}
+          {/* Withdrawal Eligibility Gate (500 Shillings Min) */}
           <WithdrawalEligibilityGate onCloseParent={() => setWalletOpen(false)}>
             <form onSubmit={handleWithdraw} className="p-6 bg-slate-50 rounded-2xl border border-slate-200 space-y-4">
               <div className="flex items-center justify-between">
@@ -192,7 +193,7 @@ export const WalletModal: React.FC = () => {
                   Request PayPal Withdrawal (Minimum {thresholdLabel})
                 </h3>
                 <span className="text-xs font-mono font-semibold text-emerald-600">
-                  0% Platform Fee · KYC Verified
+                  0% Platform Fee · Direct PayPal
                 </span>
               </div>
 
@@ -237,13 +238,15 @@ export const WalletModal: React.FC = () => {
               )}
 
               {/* PayPal Gateway Badge */}
-              <div className="p-3 rounded-xl border border-sky-600 bg-sky-50/80 text-sky-950 flex items-center justify-between text-xs">
+              <div className="p-3 rounded-xl border border-sky-600 bg-sky-50/80 text-sky-950 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 font-bold">
                   <Globe className="w-4 h-4 text-sky-700" />
                   <span>Payout Gateway: PayPal</span>
                 </div>
                 <span className="text-[11px] font-mono font-semibold text-sky-800">
-                  Disbursed to verified PayPal email
+                  {instantAutoPayoutReady
+                    ? 'Instant Auto-Payout Active · Zero-click PayPal disbursement'
+                    : 'Disbursed to verified PayPal email'}
                 </span>
               </div>
 
@@ -325,7 +328,7 @@ export const WalletModal: React.FC = () => {
               <div className="flex items-center justify-between pt-2">
                 <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>PayPal Disbursement · National ID KYC Verified</span>
+                  <span>Direct PayPal Disbursement · Zero Platform Fees</span>
                 </div>
 
                 <button
@@ -351,7 +354,7 @@ export const WalletModal: React.FC = () => {
                 Recent PayPal Payout History
               </h3>
               <span className="text-[11px] text-slate-500">
-                Owner approval (<strong className="font-mono text-slate-700">nigideon36@gmail.com</strong>) required to disburse Processing payouts
+                Administrator approval required to disburse Processing PayPal payouts
               </span>
             </div>
             <div className="border border-slate-200 rounded-2xl overflow-hidden bg-white">
@@ -369,7 +372,7 @@ export const WalletModal: React.FC = () => {
                   {userStats.payoutHistory.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-6 px-4 text-center text-slate-400">
-                        No PayPal withdrawals submitted yet. Reach {thresholdLabel} &amp; verify National ID KYC to unlock cash-outs.
+                        No PayPal withdrawals submitted yet. Reach {thresholdLabel} to unlock PayPal cash-outs.
                       </td>
                     </tr>
                   ) : (
@@ -419,25 +422,18 @@ export const WalletModal: React.FC = () => {
           {/* Customer Support Helpline */}
           <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-blue-950">
             <div className="font-semibold">
-              Experiencing withdrawal, KYC, or account issues? Contact our support desk directly:
+              Experiencing withdrawal or account issues? Reach our 24/7 AI Helpdesk or Support Desk.
             </div>
-            <div className="flex flex-wrap items-center gap-3 font-mono font-bold">
-              <a
-                href="tel:+254712727558"
-                className="text-blue-700 hover:underline"
-              >
-                Call: +254712727558
-              </a>
-              <span aria-hidden="true" className="text-blue-300">·</span>
-              <a
-                href="https://wa.me/254785909543"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-emerald-700 hover:underline"
-              >
-                WhatsApp: 0785909543
-              </a>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setWalletOpen(false);
+                window.dispatchEvent(new CustomEvent('gideon:open-ai-chat'));
+              }}
+              className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold cursor-pointer whitespace-nowrap"
+            >
+              Ask 24/7 Support AI →
+            </button>
           </div>
         </div>
       </div>

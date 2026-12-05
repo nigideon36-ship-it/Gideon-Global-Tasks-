@@ -3,8 +3,9 @@ import type { TaskCategory } from '../types/tasks';
 
 export type QuotaTierId = 'open';
 
-export const OPEN_ACCESS_DAILY_LIMIT = 1;
-export const DAILY_DROP_HOUR_EAT = 8;
+export const OPEN_ACCESS_DAILY_LIMIT = 999;
+export const IS_UNLIMITED_FREE_TASKS = true;
+export const DAILY_DROP_HOUR_EAT = 0;
 export const EAT_OFFSET_MS = 3 * 60 * 60 * 1000; // East Africa Time (Africa/Nairobi UTC+3, no DST)
 
 export const DAILY_DROP_TASK_IDS: string[] = [
@@ -38,11 +39,11 @@ export interface QuotaRule {
 
 export const OPEN_ACCESS_QUOTA_RULE: QuotaRule = {
   tierId: 'open',
-  name: 'Daily 8:00 AM EAT Task Drop (No Worker Pass)',
+  name: 'All Tasks Free · 24/7 Open Access (No Worker Pass)',
   priceKes: 0,
   dailyLimit: OPEN_ACCESS_DAILY_LIMIT,
-  dailyUnitLabel: '1 task daily at 08:00 AM EAT',
-  shortRuleLabel: 'Free access · 1 daily drop at 8:00 AM EAT · Merchant-set rewards',
+  dailyUnitLabel: 'Unlimited free tasks 24/7',
+  shortRuleLabel: '100% Free · All marketplace tasks open 24/7 · Merchant-set rewards',
 };
 
 export interface EatNowInfo {
@@ -71,14 +72,9 @@ export function getEatNowInfo(now: Date = new Date()): EatNowInfo {
   const second = eatDate.getUTCSeconds();
 
   const dateKey = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  const isDropWindowOpen = hour >= DAILY_DROP_HOUR_EAT;
+  const isDropWindowOpen = true;
   const epochDay = Math.floor(eatMs / 86400000);
-
-  const nextDropEatMs = isDropWindowOpen
-    ? Date.UTC(year, month - 1, day + 1, DAILY_DROP_HOUR_EAT, 0, 0, 0)
-    : Date.UTC(year, month - 1, day, DAILY_DROP_HOUR_EAT, 0, 0, 0);
-
-  const msUntilNextDrop = Math.max(0, nextDropEatMs - eatMs);
+  const msUntilNextDrop = 0;
   const eatTimeLabel = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')} EAT`;
 
   return {
@@ -91,7 +87,7 @@ export function getEatNowInfo(now: Date = new Date()): EatNowInfo {
     second,
     isDropWindowOpen,
     msUntilNextDrop,
-    nextDropLabel: isDropWindowOpen ? 'Tomorrow 08:00 AM EAT' : 'Today 08:00 AM EAT',
+    nextDropLabel: 'Open 24/7 (All Tasks Free)',
     eatTimeLabel,
     epochDay,
   };
@@ -134,7 +130,7 @@ export interface TaskEligibilityResult {
   reason?: string;
 }
 
-export function evaluateTaskEligibility(params: {
+export function evaluateTaskEligibility(_params: {
   taskId?: string;
   droppedTaskId?: string | null;
   now?: Date;
@@ -144,40 +140,6 @@ export function evaluateTaskEligibility(params: {
   isOwner?: boolean;
   country?: EastAfricaCountry;
 }): TaskEligibilityResult {
-  if (params.isOwner) {
-    return { allowed: true, rule: OPEN_ACCESS_QUOTA_RULE };
-  }
-
-  const eatInfo = getEatNowInfo(params.now);
-
-  if (!eatInfo.isDropWindowOpen) {
-    const countdown = formatCountdownHms(eatInfo.msUntilNextDrop);
-    return {
-      allowed: false,
-      rule: OPEN_ACCESS_QUOTA_RULE,
-      reasonCode: 'BEFORE_8AM_DROP',
-      reason: `Today's 1 daily task drops at exactly 08:00 AM EAT (in ${countdown}). Keep time!`,
-    };
-  }
-
-  if (params.completedTodayCount >= OPEN_ACCESS_DAILY_LIMIT) {
-    return {
-      allowed: false,
-      rule: OPEN_ACCESS_QUOTA_RULE,
-      reasonCode: 'DAILY_LIMIT_REACHED',
-      reason: `Daily limit reached (${params.completedTodayCount}/${OPEN_ACCESS_DAILY_LIMIT} task today). Next task drops tomorrow at 08:00 AM EAT!`,
-    };
-  }
-
-  if (params.droppedTaskId && params.taskId && params.taskId !== params.droppedTaskId) {
-    return {
-      allowed: false,
-      rule: OPEN_ACCESS_QUOTA_RULE,
-      reasonCode: 'NOT_TODAY_DROP',
-      reason: 'Only 1 selected task drops daily at 08:00 AM EAT. Complete Today\'s 8:00 AM Drop or wait for tomorrow\'s drop!',
-    };
-  }
-
   return { allowed: true, rule: OPEN_ACCESS_QUOTA_RULE };
 }
 

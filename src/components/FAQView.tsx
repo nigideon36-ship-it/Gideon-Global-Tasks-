@@ -4,6 +4,8 @@ import { useRegion } from '../context/RegionContext';
 import {
   formatCurrencyFromKes,
   formatCurrencyFromUsd,
+  REFERRAL_BONUS_KES,
+  WITHDRAWAL_THRESHOLD_KES,
   WITHDRAWAL_THRESHOLD_USD,
 } from '../lib/eastAfrica';
 import { HelpCircle, ChevronDown, ChevronUp, Sparkles, ArrowRight, ShieldCheck, Mail } from 'lucide-react';
@@ -28,47 +30,47 @@ export const FAQView: React.FC = () => {
       {
         category: 'general',
         question: 'What is Gideon Global Tasks and who can use the platform?',
-        answer: `Gideon Global Tasks is an East Africa platform built for residents in Kenya, Uganda, Tanzania, Rwanda, Burundi, South Sudan, Ethiopia, and Somalia. Members earn side rewards through consumer surveys, image labeling, and document verification, buy and sell items in 50% PayPal Escrow Product Auctions, or post funny videos and photos free in the Pay-Per-View Status Feed (${formatCurrencyFromKes(5, selectedCountry)}/view).`
+        answer: `Gideon Global Tasks is an East Africa & global digital work platform built for residents in Kenya, Uganda, Tanzania, Rwanda, Burundi, South Sudan, Ethiopia, and Somalia—plus global brand sponsors worldwide. Members earn through consumer surveys, image labeling, document verification, Global Brand Sponsors collaborations, and live Product Auctions.`
       },
       {
         category: 'daily',
-        question: 'How does the 08:00 AM EAT daily task drop & reward pricing work?',
-        answer: `Access is 100% free with zero Worker Pass required. Exactly 1 vetted task drops every day at 08:00 AM EAT (UTC+3), so contributors must keep time to catch each day's drop. Rewards depend on the specific task type and the budget set by the sponsoring merchant—there is no artificial fixed ceiling.`
+        question: 'Are all tasks free and available 24/7 without a daily limit?',
+        answer: `Yes! All marketplace tasks are 100% free and unlocked 24/7 with zero Worker Pass required and no single daily drop cap. Complete as many open tasks as you qualify for—rewards depend on the specific task type and the budget set by the sponsoring merchant.`
       },
       {
         category: 'payouts',
-        question: `Why does the PayPal cash-out threshold start at ${threshold} and require National ID KYC?`,
-        answer: `Withdrawals start at ${threshold} (150 Kenyan Shillings converted accurately across East Africa currencies) and are paid exclusively via PayPal. Under strict withdrawal KYC rules, you must upload clear photos of BOTH the Front and Back of your country's official ID (${selectedCountry.idDocumentName}) and obtain Platform Owner approval before requesting a PayPal cash-out.`
+        question: `How does the ${threshold} PayPal cash-out threshold work?`,
+        answer: `Withdrawals start at ${threshold} (${WITHDRAWAL_THRESHOLD_KES} Kenyan Shillings converted accurately across East Africa currencies) and are paid exclusively via PayPal. Once your approved balance reaches ${threshold} and your PayPal email is verified in My Account, you can request a PayPal withdrawal immediately with zero ID KYC waiting period.`
       },
       {
         category: 'payouts',
         question: 'Which payment gateway is supported for deposits and withdrawals?',
-        answer: 'PayPal is the sole supported payment gateway platform-wide for contributor withdrawals, KES 50+ investment pool deposits, and 50% auction security escrow deposits. No M-PESA, Paystack, IntaSend, bank transfers, or crypto rails are used.'
+        answer: 'PayPal is the sole supported payment gateway platform-wide for contributor withdrawals, KES 50+ investment pool deposits, and the 15% global brand sponsorship commission paid via our secure PayPal payment button. No M-PESA, Paystack, IntaSend, bank transfers, or crypto rails are used.'
       },
       {
         category: 'daily',
         question: 'How does the Daily Contributor Streak bonus work?',
-        answer: `Completing each 08:00 AM EAT daily task consistently builds your streak counter. Reaching Day 7 awards a ${streakBonus} milestone bonus to your wallet alongside a +20% earnings multiplier. Days 1 through 6 carry a +10% streak boost.`
+        answer: `Completing verified tasks on consecutive days builds your streak counter. Reaching Day 7 awards a ${streakBonus} milestone bonus to your wallet alongside a +20% earnings multiplier. Days 1 through 6 carry a +10% streak boost.`
       },
       {
         category: 'general',
-        question: 'How do local Product Auctions with 50% PayPal Escrow and Pay-Per-View work?',
-        answer: `In Product Auctions, both the seller and the buyer/bidder must pay a 50% security escrow deposit via PayPal first to guarantee real-product trustworthiness—if any auction issue occurs, escrow compensates the buyer or seller fairly. In the Pay-Per-View Status Feed, any registered member can upload funny videos or photos 100% free, earning ${formatCurrencyFromKes(5, selectedCountry)} per unique view settled automatically after 24 hours.`
+        question: 'How do local Product Auctions and Global Brand Sponsors work?',
+        answer: `In Product Auctions, verified sellers upload item photos and buyers place live bids or click Buy Now directly without any mandatory upfront deposit. In Global Brand Sponsors, brands anywhere in the world post creator campaigns and pay a 15% platform fee via the official PayPal payment button when approving creator payment.`
       },
       {
         category: 'general',
-        question: 'How does the 20% Referral Program work?',
-        answer: 'Every account receives a personal invite link. When someone registers using your referral link and completes verified qualifying platform activity, 20% referral rewards are tracked transparently in your contributor wallet.'
+        question: `How does the Fixed ${formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} Referral Program work?`,
+        answer: `Every account receives a personal invite link. When someone registers using your referral link and verifies their account, you receive a fixed ${formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} (${REFERRAL_BONUS_KES} Shillings equivalent) bonus tracked transparently in your contributor wallet.`
       },
       {
         category: 'quality',
-        question: 'How are submissions, KYC IDs, auctions, and Pay-Per-View statuses checked?',
-        answer: 'Task submissions go through reading-speed audits, attention checks, and moderator review. Front and Back National ID uploads are manually verified against the applicant name and ID number, and auction escrow & Pay-Per-View status views are tracked per verified UID to block fraud or duplicate farming.'
+        question: 'How are task submissions, auctions, and brand applications checked?',
+        answer: 'Task submissions go through reading-speed audits, attention checks, and moderator review. Live auction listings and creator campaign applications are tied to verified member UIDs and moderated directly by the Platform Owner to keep the marketplace clean and authentic.'
       },
       {
         category: 'quality',
         question: 'How are advertising privacy and editorial standards handled?',
-        answer: 'Our platform follows Google Publisher Policies, GDPR, and CCPA guidelines. We never sell personal data, clearly separate editorial handbooks from paid ads (Google AdSense and Monetag), and maintain direct human support via nigideon36@gmail.com, +254712727558, and WhatsApp 0785909543.'
+        answer: 'Our platform follows Google Publisher Policies, GDPR, and CCPA guidelines. We never sell personal data, clearly separate editorial handbooks from paid ads (Google AdSense and Monetag), and maintain direct human support through our Support Desk ticket queue and 24/7 Live AI Helpdesk.'
       }
     ];
   }, [selectedCountry]);
@@ -91,7 +93,7 @@ export const FAQView: React.FC = () => {
           Everything You Need to Know
         </h1>
         <p className="text-xs md:text-sm text-slate-500 leading-relaxed">
-          Detailed explanations of the 08:00 AM EAT daily task drop, merchant-set rewards, PayPal-only withdrawals from 150 shillings with Front &amp; Back ID KYC, and 50% PayPal auction escrow protection.
+          Detailed explanations of our free 24/7 tasks, merchant-set rewards, PayPal-only withdrawals from {WITHDRAWAL_THRESHOLD_KES} shillings, live product auctions, and global brand sponsorships.
         </p>
       </div>
 
@@ -119,7 +121,7 @@ export const FAQView: React.FC = () => {
             filter === 'daily' ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 text-slate-600 hover:text-slate-900'
           }`}
         >
-          8:00 AM EAT Drop &amp; Streaks
+          Free 24/7 Tasks &amp; Streaks
         </button>
         <button
           onClick={() => setFilter('payouts')}
@@ -127,7 +129,7 @@ export const FAQView: React.FC = () => {
             filter === 'payouts' ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 text-slate-600 hover:text-slate-900'
           }`}
         >
-          PayPal &amp; ID KYC ({formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}+)
+          PayPal Payouts ({formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}+)
         </button>
         <button
           onClick={() => setFilter('quality')}
@@ -178,7 +180,7 @@ export const FAQView: React.FC = () => {
         <div className="space-y-1 text-center sm:text-left">
           <span className="font-bold text-slate-900 text-sm">Have a Question Not Answered Here?</span>
           <p className="text-slate-500 text-[11px]">
-            Our support desk is online 24/7. Contact us directly at <code className="bg-white px-1 py-0.5 rounded text-slate-800 font-mono">nigideon36@gmail.com</code>.
+            Our Support Desk and 24/7 AI Helpdesk are available anytime. Submit an inquiry below.
           </p>
         </div>
         <button

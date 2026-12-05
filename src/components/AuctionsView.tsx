@@ -42,19 +42,6 @@ export type AuctionCategory =
 
 export type AuctionCondition = 'Brand New' | 'Like New' | 'Refurbished' | 'Pre-Owned';
 export type AuctionStatus = 'Live' | 'Sold' | 'Ended' | 'Cancelled' | 'Suspended';
-export type AuctionEscrowStatus =
-  | 'Held in Escrow'
-  | 'Released to Seller'
-  | 'Compensated Buyer'
-  | 'Compensated Seller'
-  | 'Disputed';
-
-export interface AuctionBidderDeposit {
-  amountKes: number;
-  amountUsd: number;
-  paypalRef: string;
-  paidAt: string;
-}
 
 export interface AuctionBid {
   id: string;
@@ -95,13 +82,6 @@ export interface AuctionItem {
   status: AuctionStatus;
   featured?: boolean;
   deliveryTerms: string;
-  escrowDepositPct?: number;
-  escrowDepositKes?: number;
-  escrowDepositUsd?: number;
-  sellerDepositPaypalRef?: string;
-  escrowStatus?: AuctionEscrowStatus;
-  escrowResolutionNote?: string;
-  bidderDeposits?: Record<string, AuctionBidderDeposit>;
   endsAt: string;
   createdAt: string;
   updatedAt: string;
@@ -226,9 +206,6 @@ export const AuctionsView: React.FC = () => {
   const [durationHours, setDurationHours] = useState(24);
   const [deliveryTerms, setDeliveryTerms] = useState('Same-day Nairobi courier or tracked East Africa parcel.');
   const [uploadedImages, setUploadedImages] = useState<string[]>([]);
-  const [sellerDepositPaypalRef, setSellerDepositPaypalRef] = useState('');
-  const [sellerPayPalLinks, setSellerPayPalLinks] = useState<{ checkoutUrl?: string; payPalMeUrl?: string; amountUsd?: number } | null>(null);
-  const [paypalConfig, setPaypalConfig] = useState<{ primaryEmail?: string; payPalMeHandle?: string }>({});
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
@@ -238,9 +215,6 @@ export const AuctionsView: React.FC = () => {
   const [selectedAuctionId, setSelectedAuctionId] = useState<string | null>(null);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [bidAmountLocal, setBidAmountLocal] = useState('');
-  const [bidderDepositPaypalRef, setBidderDepositPaypalRef] = useState('');
-  const [bidderPayPalLinks, setBidderPayPalLinks] = useState<{ checkoutUrl?: string; payPalMeUrl?: string; amountUsd?: number } | null>(null);
-  const [generatingLink, setGeneratingLink] = useState(false);
   const [bidding, setBidding] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const [modalSuccess, setModalSuccess] = useState<string | null>(null);
@@ -333,17 +307,6 @@ export const AuctionsView: React.FC = () => {
 
   useEffect(() => {
     void loadAuctions();
-    fetch('/api/paypal/config')
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.success) {
-          setPaypalConfig({
-            primaryEmail: d.primaryEmail,
-            payPalMeHandle: d.payPalMeHandle,
-          });
-        }
-      })
-      .catch(() => {});
   }, [loadAuctions]);
 
   useEffect(() => {
@@ -354,48 +317,10 @@ export const AuctionsView: React.FC = () => {
           : selectedAuction.startingBidKes;
       setBidAmountLocal(String(convertKesToLocal(minNextKes, selectedCountry)));
       setActiveImageIdx(0);
-      setBidderDepositPaypalRef('');
-      setBidderPayPalLinks(null);
       setModalError(null);
       setModalSuccess(null);
     }
   }, [selectedAuctionId, selectedCountry.code]);
-
-  const generateAuctionPayPalEscrowLink = async (
-    target: 'seller' | 'bidder',
-    depositKes: number,
-    itemLabel: string
-  ) => {
-    const token = await getFreshToken();
-    setGeneratingLink(true);
-    try {
-      const amountUsd = Math.max(0.5, +(depositKes / KES_PER_USD).toFixed(2));
-      const res = await fetch('/api/paypal/generate-link', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          itemName: `50% Auction Escrow Deposit - ${itemLabel}`,
-          amountUsd,
-          packageId: 'auction_escrow_50pct',
-        }),
-      });
-      const data = await res.json();
-      if (data?.success && data?.link) {
-        if (target === 'seller') {
-          setSellerPayPalLinks(data.link);
-        } else {
-          setBidderPayPalLinks(data.link);
-        }
-      }
-    } catch {
-      // ignore link generation failure; PayPal email fallback still shown
-    } finally {
-      setGeneratingLink(false);
-    }
-  };
 
   const handleOpenCreateModal = () => {
     if (!isAuthenticated) {
@@ -407,8 +332,6 @@ export const AuctionsView: React.FC = () => {
     setStartingBidLocal(String(convertKesToLocal(1000, selectedCountry)));
     setMinIncrementLocal(String(convertKesToLocal(100, selectedCountry)));
     setBuyNowLocal('');
-    setSellerDepositPaypalRef('');
-    setSellerPayPalLinks(null);
     setCreateOpen(true);
   };
 
@@ -459,14 +382,6 @@ export const AuctionsView: React.FC = () => {
       return;
     }
 
-    const requiredDepositKes = Math.max(25, Math.round(startKes * 0.5));
-    if (sellerDepositPaypalRef.trim().length < 6) {
-      setCreateError(
-        `Trustworthiness Policy: Pay the 50% security deposit (${formatCurrencyFromKes(requiredDepositKes, selectedCountry)}) via PayPal first and paste your PayPal Transaction/Order ID to protect real buyers & sellers.`
-      );
-      return;
-    }
-
     setCreating(true);
     try {
       const res = await fetch('/api/auctions', {
@@ -490,7 +405,6 @@ export const AuctionsView: React.FC = () => {
           durationHours,
           deliveryTerms,
           countryCode: selectedCountry.code,
-          sellerDepositPaypalRef: sellerDepositPaypalRef.trim(),
         }),
       });
       const data = await res.json();
@@ -506,9 +420,7 @@ export const AuctionsView: React.FC = () => {
       setTitle('');
       setDescription('');
       setUploadedImages([]);
-      setSellerDepositPaypalRef('');
-      setSellerPayPalLinks(null);
-      setBannerSuccess(`Escrow-Protected Auction "${created.title}" is now LIVE with 50% PayPal protection!`);
+      setBannerSuccess(`Product Auction "${created.title}" is now LIVE for East Africa bidders!`);
       setSelectedAuctionId(created.id);
     } catch (err: any) {
       setCreateError(err?.message || 'Network error uploading auction.');
@@ -525,15 +437,6 @@ export const AuctionsView: React.FC = () => {
     }
     setModalError(null);
     setModalSuccess(null);
-
-    const hasDeposit = Boolean(currentUid && selectedAuction.bidderDeposits?.[currentUid]);
-    if (!hasDeposit && bidderDepositPaypalRef.trim().length < 6) {
-      const reqDepositKes = selectedAuction.escrowDepositKes || Math.max(25, Math.round(selectedAuction.startingBidKes * 0.5));
-      setModalError(
-        `50% Security Deposit Required: Please pay ${formatCurrencyFromKes(reqDepositKes, selectedCountry)} via PayPal first and enter your PayPal Transaction/Order ID to unlock trusted bidding.`
-      );
-      return;
-    }
 
     const token = await getFreshToken();
     if (!token) {
@@ -554,7 +457,6 @@ export const AuctionsView: React.FC = () => {
         },
         body: JSON.stringify({
           amountKes,
-          bidderDepositPaypalRef: bidderDepositPaypalRef.trim() || undefined,
         }),
       });
       const data = await res.json();
@@ -569,7 +471,7 @@ export const AuctionsView: React.FC = () => {
       const nextMinKes = updated.currentBidKes + updated.minIncrementKes;
       setBidAmountLocal(String(convertKesToLocal(nextMinKes, selectedCountry)));
       setModalSuccess(
-        `Bid placed at ${formatCurrencyFromKes(updated.currentBidKes, selectedCountry)}! Your 50% escrow deposit is verified and you are the current highest bidder.`
+        `Bid placed at ${formatCurrencyFromKes(updated.currentBidKes, selectedCountry)}! You are now the current highest bidder.`
       );
     } catch (err: any) {
       setModalError(err?.message || 'Network error placing bid.');
@@ -587,15 +489,6 @@ export const AuctionsView: React.FC = () => {
     setModalError(null);
     setModalSuccess(null);
 
-    const hasDeposit = Boolean(currentUid && selectedAuction.bidderDeposits?.[currentUid]);
-    if (!hasDeposit && bidderDepositPaypalRef.trim().length < 6) {
-      const reqBuyNowDepositKes = Math.max(25, Math.round(selectedAuction.buyNowKes * 0.5));
-      setModalError(
-        `50% Security Deposit Required: Please pay ${formatCurrencyFromKes(reqBuyNowDepositKes, selectedCountry)} via PayPal first and enter your PayPal Transaction/Order ID before Instant Buy Now.`
-      );
-      return;
-    }
-
     const token = await getFreshToken();
     if (!token) {
       setAuthModalOpen(true);
@@ -612,9 +505,7 @@ export const AuctionsView: React.FC = () => {
           'x-ea-country': selectedCountry.code,
           'x-ea-verified': 'true',
         },
-        body: JSON.stringify({
-          buyerDepositPaypalRef: bidderDepositPaypalRef.trim() || undefined,
-        }),
+        body: JSON.stringify({}),
       });
       const data = await res.json();
       if (!res.ok || !data?.auction) {
@@ -625,7 +516,7 @@ export const AuctionsView: React.FC = () => {
       setAuctions((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
       void syncSingleAuctionToFirestore(updated);
       setModalSuccess(
-        `Congratulations! You purchased "${updated.title}" immediately for ${formatCurrencyFromKes(updated.currentBidKes, selectedCountry)} with 50% Escrow Protection active.`
+        `Congratulations! You purchased "${updated.title}" immediately for ${formatCurrencyFromKes(updated.currentBidKes, selectedCountry)}.`
       );
     } catch (err: any) {
       setModalError(err?.message || 'Network error completing Buy Now.');
@@ -743,9 +634,7 @@ export const AuctionsView: React.FC = () => {
             Upload Your Products &amp; Run Live Bidding Auctions
           </h1>
           <p className="text-xs md:text-sm text-slate-300 leading-relaxed">
-            List real phones, solar gear, fashion, electronics, or handmade products with photos and a live countdown timer. To ensure{' '}
-            <strong className="text-amber-300">100% trustworthiness</strong>, both sellers and bidders pay a{' '}
-            <strong className="text-white">mandatory 50% Escrow Security Deposit via PayPal first</strong> so any dispute on real goods can be fairly compensated between buyer and seller.
+            List real phones, solar gear, fashion, electronics, or handmade products with photos and a live countdown timer. Buyers can bid live or use Instant Buy Now directly with transparent East Africa pricing.
           </p>
         </div>
 
@@ -974,10 +863,6 @@ export const AuctionsView: React.FC = () => {
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
                       <span className="font-semibold text-brand-700">{item.category}</span>
                       <div className="flex items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-[10px]">
-                          <ShieldCheck className="w-3 h-3" />
-                          <span>50% PayPal Escrow</span>
-                        </span>
                         <span className="font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700">{item.condition}</span>
                       </div>
                     </div>
@@ -1253,89 +1138,6 @@ export const AuctionsView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Mandatory 50% Seller Escrow Security Deposit via PayPal */}
-              {(() => {
-                const startKes = localToKes(parseFloat(startingBidLocal) || 0);
-                const sellerDepositKes = Math.max(25, Math.round(startKes * 0.5));
-                const sellerDepositUsd = Math.max(0.5, +(sellerDepositKes / KES_PER_USD).toFixed(2));
-                return (
-                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-3">
-                    <div className="flex items-start gap-2.5">
-                      <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-                      <div className="space-y-1">
-                        <div className="font-extrabold text-amber-950 text-xs">
-                          Mandatory 50% Seller Escrow Deposit via PayPal (Real-Goods Trust Guarantee)
-                        </div>
-                        <p className="text-[11px] text-amber-900 leading-relaxed">
-                          To bring full trustworthiness for real physical items, sellers deposit{' '}
-                          <strong>50% of the starting product amount</strong> ({formatCurrencyFromKes(sellerDepositKes, selectedCountry)} / ~${sellerDepositUsd.toFixed(2)} USD) first. If any auction dispute occurs, the platform holds this escrow to compensate the harmed buyer or seller.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={generatingLink}
-                        onClick={() => void generateAuctionPayPalEscrowLink('seller', sellerDepositKes, title || 'Product Auction')}
-                        className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
-                      >
-                        {generatingLink
-                          ? 'Generating PayPal Link...'
-                          : `Pay 50% Deposit ($${sellerDepositUsd.toFixed(2)} USD) via PayPal`}
-                      </button>
-                      {paypalConfig.primaryEmail && (
-                        <span className="text-[11px] text-amber-900 font-mono">
-                          PayPal Escrow Receiver: <strong>{paypalConfig.primaryEmail}</strong>
-                        </span>
-                      )}
-                    </div>
-
-                    {sellerPayPalLinks && (
-                      <div className="p-2.5 rounded-xl bg-white border border-amber-200 flex flex-wrap items-center gap-2 text-[11px]">
-                        {sellerPayPalLinks.checkoutUrl && (
-                          <a
-                            href={sellerPayPalLinks.checkoutUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold inline-flex items-center gap-1"
-                          >
-                            <span>Open PayPal Checkout (${sellerPayPalLinks.amountUsd?.toFixed(2)})</span>
-                            <ArrowUpRight className="w-3.5 h-3.5" />
-                          </a>
-                        )}
-                        {sellerPayPalLinks.payPalMeUrl && (
-                          <a
-                            href={sellerPayPalLinks.payPalMeUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-3 py-1.5 rounded-lg bg-sky-100 text-sky-900 font-bold inline-flex items-center gap-1"
-                          >
-                            <span>PayPal.Me Instant Link</span>
-                            <ArrowUpRight className="w-3.5 h-3.5" />
-                          </a>
-                        )}
-                      </div>
-                    )}
-
-                    <div>
-                      <label className="font-bold text-amber-950 block mb-1">
-                        Seller PayPal Transaction / Order Reference (50% Deposit Proof) *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        minLength={6}
-                        value={sellerDepositPaypalRef}
-                        onChange={(e) => setSellerDepositPaypalRef(e.target.value)}
-                        placeholder="e.g. PAYPAL-7H92K104L or PayPal Capture ID"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white font-mono text-slate-900 uppercase outline-hidden focus:border-blue-600"
-                      />
-                    </div>
-                  </div>
-                );
-              })()}
-
               <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">
                 <button
                   type="button"
@@ -1350,7 +1152,7 @@ export const AuctionsView: React.FC = () => {
                   className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer disabled:opacity-50"
                 >
                   <Gavel className="w-4 h-4" />
-                  <span>{creating ? 'Publishing Auction...' : 'Publish Escrow-Protected Auction'}</span>
+                  <span>{creating ? 'Publishing Auction...' : 'Publish Product Auction'}</span>
                 </button>
               </div>
             </form>
@@ -1489,85 +1291,14 @@ export const AuctionsView: React.FC = () => {
                         </div>
                       )}
 
-                      {selectedAuction.status === 'Live' && !isSeller && (() => {
-                        const existingDeposit = currentUid ? selectedAuction.bidderDeposits?.[currentUid] : undefined;
-                        const requiredBidDepositKes =
-                          selectedAuction.escrowDepositKes || Math.max(25, Math.round(selectedAuction.startingBidKes * 0.5));
-                        const requiredDepositUsd = Math.max(0.5, +(requiredBidDepositKes / KES_PER_USD).toFixed(2));
-                        return (
+                      {selectedAuction.status === 'Live' && !isSeller && (
                         <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="font-bold text-slate-900">Place Your Live Bid ({selectedCountry.currency})</div>
                             <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
-                              Escrow: {selectedAuction.escrowStatus || 'Held in Escrow'}
+                              Direct Bidding Open
                             </span>
                           </div>
-
-                          {existingDeposit ? (
-                            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 font-semibold flex items-center gap-2">
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                              <span>
-                                50% Escrow Security Deposit verified via PayPal ({existingDeposit.paypalRef}). You can bid freely on this item.
-                              </span>
-                            </div>
-                          ) : (
-                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5">
-                              <div className="text-[11px] text-amber-950 leading-relaxed">
-                                <strong>50% PayPal Escrow Deposit Required First:</strong> To protect real buyers &amp; sellers from non-delivery or fake bids, pay{' '}
-                                <strong>{formatCurrencyFromKes(requiredBidDepositKes, selectedCountry)} (~${requiredDepositUsd.toFixed(2)} USD)</strong> via PayPal before placing your first bid. If any dispute arises, the escrow compensates the affected party.
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <button
-                                  type="button"
-                                  disabled={generatingLink}
-                                  onClick={() =>
-                                    void generateAuctionPayPalEscrowLink('bidder', requiredBidDepositKes, selectedAuction.title)
-                                  }
-                                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer"
-                                >
-                                  {generatingLink ? 'Preparing Link...' : `Pay 50% Deposit ($${requiredDepositUsd.toFixed(2)} USD) via PayPal`}
-                                </button>
-                                {paypalConfig.primaryEmail && (
-                                  <span className="text-[11px] text-amber-900 font-mono">
-                                    PayPal: <strong>{paypalConfig.primaryEmail}</strong>
-                                  </span>
-                                )}
-                              </div>
-                              {bidderPayPalLinks && (
-                                <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                                  {bidderPayPalLinks.checkoutUrl && (
-                                    <a
-                                      href={bidderPayPalLinks.checkoutUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold inline-flex items-center gap-1"
-                                    >
-                                      <span>Open PayPal Checkout (${bidderPayPalLinks.amountUsd?.toFixed(2)})</span>
-                                      <ArrowUpRight className="w-3.5 h-3.5" />
-                                    </a>
-                                  )}
-                                  {bidderPayPalLinks.payPalMeUrl && (
-                                    <a
-                                      href={bidderPayPalLinks.payPalMeUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="px-3 py-1.5 rounded-lg bg-sky-100 text-sky-900 font-bold inline-flex items-center gap-1"
-                                    >
-                                      <span>PayPal.Me Link</span>
-                                      <ArrowUpRight className="w-3.5 h-3.5" />
-                                    </a>
-                                  )}
-                                </div>
-                              )}
-                              <input
-                                type="text"
-                                value={bidderDepositPaypalRef}
-                                onChange={(e) => setBidderDepositPaypalRef(e.target.value)}
-                                placeholder="Paste PayPal 50% Deposit TXN / Order ID (min 6 chars)"
-                                className="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white font-mono text-slate-900 uppercase outline-hidden focus:border-blue-600"
-                              />
-                            </div>
-                          )}
 
                           <div className="flex items-center gap-2">
                             <div className="relative flex-1">
@@ -1631,12 +1362,11 @@ export const AuctionsView: React.FC = () => {
                           <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
                             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                             <span>
-                              Seller verified 50% escrow deposit (KES {(selectedAuction.escrowDepositKes || Math.round(selectedAuction.startingBidKes * 0.5)).toLocaleString()}). Anti-snipe guard adds +2m on late bids.
+                              Live bids update in real time. Anti-snipe guard adds +2m on late bids.
                             </span>
                           </div>
                         </div>
-                        );
-                      })()}
+                      )}
 
                       {(isSeller || isOwner) && (
                         <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-2.5">

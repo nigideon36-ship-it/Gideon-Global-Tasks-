@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useRegion } from '../context/RegionContext';
-import { useAuth, OWNER_EMAIL } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 import { EAST_AFRICA_COUNTRIES, isEastAfricaPhone } from '../lib/eastAfrica';
 import { MapPin, ShieldAlert, CheckCircle2, X, Smartphone, Lock } from 'lucide-react';
 
@@ -52,7 +52,7 @@ export const RegionGateModal: React.FC = () => {
           <div className="p-6 space-y-5 text-xs text-slate-600">
             <p className="leading-relaxed text-slate-700 font-medium">
               {blockReason ||
-                'Gideon Global Tasks serves East African countries with global PayPal payouts, 8:00 AM EAT daily task drops, and National ID KYC verification.'}
+                'Gideon Global Tasks serves East African countries with global PayPal payouts, free 24/7 digital tasks, and global brand creator campaigns.'}
             </p>
 
             <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl space-y-2">
@@ -114,14 +114,14 @@ export const RegionGateModal: React.FC = () => {
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
               <span className="text-[11px] text-slate-400 flex items-center gap-1">
                 <Lock className="w-3 h-3" />
-                <span>Platform Owner ({OWNER_EMAIL})?</span>
+                <span>Platform Administrator?</span>
               </span>
               <button
                 type="button"
                 onClick={signInWithGoogle}
                 className="text-[11px] font-bold text-slate-800 hover:text-emerald-700 underline cursor-pointer"
               >
-                Owner Sign In →
+                Admin Sign In →
               </button>
             </div>
           </div>
@@ -151,7 +151,7 @@ export const RegionGateModal: React.FC = () => {
 
         <div className="p-5 space-y-3 max-h-[75vh] overflow-y-auto">
           <p className="text-xs text-slate-500">
-            This platform operates across East Africa. Choose your country to localize currency conversions and National ID KYC documents (all deposits &amp; withdrawals settle via PayPal):
+            This platform operates across East Africa. Choose your country to localize currency conversions and local task estimates (all deposits &amp; withdrawals settle via PayPal):
           </p>
 
           <div className="space-y-2">

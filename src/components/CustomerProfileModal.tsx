@@ -18,8 +18,8 @@ import { useAuth } from '../context/AuthContext';
 import { useRegion } from '../context/RegionContext';
 import { useTasks } from '../context/TaskContext';
 import { WithdrawalEligibilityGate } from './WithdrawalEligibilityGate';
-import { KycVerificationPanel } from './KycVerificationPanel';
 import {
+  WITHDRAWAL_THRESHOLD_KES,
   WITHDRAWAL_THRESHOLD_USD,
   meetsWithdrawalThreshold,
   convertUsdToLocal,
@@ -38,7 +38,7 @@ export const CustomerProfileModal: React.FC = () => {
     isOwner,
     updateCustomerProfile,
   } = useAuth();
-  const { userStats, requestPayout, kycStatus, setActiveTab } = useTasks();
+  const { userStats, requestPayout, setActiveTab, instantAutoPayoutReady } = useTasks();
   const { selectedCountry } = useRegion();
   const initializedUidRef = useRef<string | null>(null);
 
@@ -191,14 +191,14 @@ export const CustomerProfileModal: React.FC = () => {
 
     if (!lockedWithdrawal) {
       setWithdrawError(
-        'Please save and lock your PayPal payout email in the My Details & KYC tab first.'
+        'Please save and lock your PayPal payout email in the My Details & PayPal Lock tab first.'
       );
       return;
     }
 
     if (numWithdrawLocal < minLocalAmount) {
       setWithdrawError(
-        `Withdrawals start from ${thresholdLabel} (150 shillings). Continue completing free tasks to reach ${thresholdLabel}.`
+        `Withdrawals start from ${thresholdLabel} (${WITHDRAWAL_THRESHOLD_KES} shillings). Continue completing free tasks to reach ${thresholdLabel}.`
       );
       return;
     }
@@ -213,7 +213,9 @@ export const CustomerProfileModal: React.FC = () => {
     const ok = requestPayout(resolvedWithdrawUsd, 'PayPal', lockedWithdrawal.accountDetails);
     if (ok) {
       setWithdrawSuccess(
-        `${formatCurrencyFromUsd(resolvedWithdrawUsd, selectedCountry)} PayPal withdrawal submitted to ${lockedWithdrawal.accountDetails} for Owner disbursement.`
+        instantAutoPayoutReady
+          ? `${formatCurrencyFromUsd(resolvedWithdrawUsd, selectedCountry)} Instant PayPal Auto-Payout triggered for ${lockedWithdrawal.accountDetails}!`
+          : `${formatCurrencyFromUsd(resolvedWithdrawUsd, selectedCountry)} PayPal withdrawal submitted to ${lockedWithdrawal.accountDetails} for Owner disbursement.`
       );
       setWithdrawAmount(String(minLocalAmount));
     }
@@ -230,10 +232,10 @@ export const CustomerProfileModal: React.FC = () => {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 leading-tight">
-                My Account, KYC &amp; PayPal Withdrawals
+                My Account &amp; PayPal Withdrawals
               </h2>
               <p className="text-xs text-slate-500">
-                Verify both sides of your National ID ({selectedCountry.idDocumentName}) &amp; withdraw via PayPal from {thresholdLabel}
+                Manage your locked profile &amp; withdraw via PayPal from {thresholdLabel}
               </p>
             </div>
           </div>
@@ -257,19 +259,9 @@ export const CustomerProfileModal: React.FC = () => {
               </span>
             </div>
             <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-              <span className="text-slate-500 font-medium">ID KYC Status</span>
-              <span
-                className={`font-bold truncate ${
-                  kycStatus === 'Approved'
-                    ? 'text-emerald-700'
-                    : kycStatus === 'Pending'
-                    ? 'text-amber-700'
-                    : kycStatus === 'Rejected'
-                    ? 'text-rose-700'
-                    : 'text-slate-800'
-                }`}
-              >
-                {kycStatus}
+              <span className="text-slate-500 font-medium">Task Access</span>
+              <span className="font-bold text-emerald-700 truncate">
+                100% Free 24/7
               </span>
             </div>
             <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
@@ -291,7 +283,7 @@ export const CustomerProfileModal: React.FC = () => {
               }`}
             >
               <UserIcon className="w-3.5 h-3.5" />
-              <span>My Details, KYC &amp; PayPal Lock</span>
+              <span>My Details &amp; PayPal Lock</span>
             </button>
             <button
               type="button"
@@ -319,7 +311,7 @@ export const CustomerProfileModal: React.FC = () => {
           </div>
         </div>
 
-        {/* TAB 1: MY DETAILS, PAYPAL LOCK & KYC VERIFICATION */}
+        {/* TAB 1: MY DETAILS & PAYPAL LOCK */}
         {profileModalTab === 'details' && (
           <div className="p-6 overflow-y-auto space-y-6 text-xs">
             <form onSubmit={handleSave} className="space-y-6">
@@ -371,7 +363,7 @@ export const CustomerProfileModal: React.FC = () => {
                     <Lock className="w-3.5 h-3.5 text-slate-700 shrink-0 mt-0.5" />
                     <span>
                       All details in <strong>My Account</strong> (Full Name, Email, City, Bio, Social Handles, Mobile Number &amp; PayPal Email) are{' '}
-                      <strong>permanently locked</strong> for KYC and anti-fraud integrity. Contact Support (<strong className="font-mono">+254712727558</strong> / WhatsApp <strong className="font-mono">0785909543</strong>) if verified account recovery is required.
+                      <strong>permanently locked</strong> for anti-fraud and payout integrity. Visit our Support Desk or 24/7 AI Helpdesk if account recovery is required.
                     </span>
                   </div>
                 ) : !isOwner ? (
@@ -564,7 +556,7 @@ export const CustomerProfileModal: React.FC = () => {
                     <p className="text-[11px] text-slate-600 mt-0.5">
                       {isOwner
                         ? 'Owner override active: updates save immediately.'
-                        : 'Your real registration mobile number and PayPal email lock on save. All payouts go exclusively to PayPal once KYC is approved.'}
+                        : 'Your real registration mobile number and PayPal email lock on save. All payouts go exclusively to PayPal.'}
                     </p>
                   </div>
                   <span className="text-[11px] font-mono font-semibold text-slate-600 whitespace-nowrap shrink-0">
@@ -676,7 +668,7 @@ export const CustomerProfileModal: React.FC = () => {
                           type="text"
                           value={withdrawalAccountHolder}
                           onChange={(e) => setWithdrawalAccountHolder(e.target.value)}
-                          placeholder="Matches your National ID"
+                          placeholder="Your legal full name"
                           className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white text-slate-900 outline-hidden focus:border-blue-600"
                         />
                       </div>
@@ -686,7 +678,7 @@ export const CustomerProfileModal: React.FC = () => {
                   <div className="text-[11px] text-slate-600 flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     <span>
-                      Need to recover or verify locked details? Call <strong className="font-mono">+254712727558</strong> or WhatsApp <strong className="font-mono">0785909543</strong> for Owner verification.
+                      Need to recover or verify locked details? Submit a ticket through the Support Desk for account verification.
                     </span>
                   </div>
                 </div>
@@ -735,13 +727,10 @@ export const CustomerProfileModal: React.FC = () => {
                 </div>
               </div>
             </form>
-
-            {/* Section 3: Strict Front & Back National ID KYC Verification */}
-            <KycVerificationPanel />
           </div>
         )}
 
-        {/* TAB 2: REQUEST WITHDRAWAL USING LOCKED PAYPAL EMAIL + APPROVED KYC */}
+        {/* TAB 2: REQUEST WITHDRAWAL USING LOCKED PAYPAL EMAIL */}
         {profileModalTab === 'withdraw' && (
           <div className="p-6 overflow-y-auto space-y-6 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -788,7 +777,7 @@ export const CustomerProfileModal: React.FC = () => {
                         Lock Your Real PayPal Email First
                       </div>
                       <p className="text-xs text-amber-900 leading-relaxed">
-                        Your KYC is verified! Next, save and lock your PayPal payout email in <strong>My Details &amp; KYC</strong> before requesting a cash-out.
+                        Save and lock your PayPal payout email in <strong>My Details &amp; PayPal Lock</strong> before requesting a cash-out.
                       </p>
                     </div>
                   </div>
@@ -802,12 +791,14 @@ export const CustomerProfileModal: React.FC = () => {
                 </div>
               ) : (
                 <form onSubmit={handleWithdrawSubmit} className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                       <Lock className="w-3.5 h-3.5 text-slate-700" />
                       <span>Withdraw via Locked PayPal Account</span>
                     </h3>
-                    <span className="font-mono font-semibold text-emerald-700">0% Fee · KYC Verified</span>
+                    <span className="font-mono font-semibold text-emerald-700">
+                      {instantAutoPayoutReady ? 'Instant Auto-Payout Active · 0% Fee' : '0% Fee · Direct PayPal'}
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -897,7 +888,7 @@ export const CustomerProfileModal: React.FC = () => {
                   )}
 
                   <p className="text-[11px] text-slate-500">
-                    All PayPal payout requests appear in the Owner Portal (<strong className="font-mono text-slate-700">nigideon36@gmail.com</strong>) matched against your KYC-verified ID and locked PayPal email.
+                    All PayPal payout requests are audited in our Administrator Portal matched against your locked PayPal email.
                   </p>
                 </form>
               )}
@@ -909,9 +900,16 @@ export const CustomerProfileModal: React.FC = () => {
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   My Recent PayPal Withdrawals
                 </h3>
-                <span className="text-[11px] text-slate-500">
-                  Support: +254712727558 · WhatsApp 0785909543
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileModalOpen(false);
+                    setActiveTab('contact');
+                  }}
+                  className="text-[11px] text-blue-700 hover:underline font-semibold cursor-pointer"
+                >
+                  Open Support Desk →
+                </button>
               </div>
               <div className="border border-slate-200 rounded-2xl overflow-x-auto bg-white">
                 <table className="w-full text-xs text-left">
@@ -928,7 +926,7 @@ export const CustomerProfileModal: React.FC = () => {
                     {userStats.payoutHistory.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="py-6 px-4 text-center text-slate-400">
-                          No PayPal withdrawals submitted yet. Reach {thresholdLabel} &amp; verify National ID KYC to unlock cash-outs.
+                          No PayPal withdrawals submitted yet. Reach {thresholdLabel} to unlock cash-outs.
                         </td>
                       </tr>
                     ) : (

@@ -17,9 +17,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRegion } from '../context/RegionContext';
-import { EAST_AFRICA_COUNTRIES, isEastAfricaPhone } from '../lib/eastAfrica';
+import { useTasks } from '../context/TaskContext';
+import { EAST_AFRICA_COUNTRIES, isEastAfricaPhone, WITHDRAWAL_THRESHOLD_KES } from '../lib/eastAfrica';
 
 export const AuthModal: React.FC = () => {
+  const { setActiveTab } = useTasks();
   const {
     authModalOpen,
     setAuthModalOpen,
@@ -476,7 +478,7 @@ export const AuthModal: React.FC = () => {
                   />
                 </div>
                 <p className="text-[10px] text-slate-500 leading-relaxed">
-                  Withdrawals start from 150 shillings via PayPal once you verify BOTH Front &amp; Back of your {selectedCountry.idDocumentName} in My Account.
+                  Withdrawals start from {WITHDRAWAL_THRESHOLD_KES} shillings via PayPal once your PayPal payout email is locked in My Account (no KYC upload required).
                 </p>
               </div>
 
@@ -901,18 +903,27 @@ export const AuthModal: React.FC = () => {
 
           <div className="pt-2 border-t border-slate-100 text-[11px] text-center text-slate-600">
             Experiencing issues?{' '}
-            <a href="tel:+254712727558" className="font-mono font-bold text-blue-700 hover:underline">
-              Call: +254712727558
-            </a>
-            {' · '}
-            <a
-              href="https://wa.me/254785909543"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-mono font-bold text-emerald-700 hover:underline"
+            <button
+              type="button"
+              onClick={() => {
+                setAuthModalOpen(false);
+                window.dispatchEvent(new CustomEvent('gideon:open-ai-chat'));
+              }}
+              className="font-bold text-blue-700 hover:underline cursor-pointer"
             >
-              WhatsApp: 0785909543
-            </a>
+              Ask 24/7 Support AI
+            </button>
+            {' · '}
+            <button
+              type="button"
+              onClick={() => {
+                setAuthModalOpen(false);
+                setActiveTab('contact');
+              }}
+              className="font-bold text-emerald-700 hover:underline cursor-pointer"
+            >
+              Open Support Desk
+            </button>
           </div>
         </div>
       </div>

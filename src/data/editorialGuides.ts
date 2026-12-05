@@ -1,7 +1,7 @@
 import {
   EastAfricaCountry,
-  formatCurrencyFromKes,
   formatCurrencyFromUsd,
+  WITHDRAWAL_THRESHOLD_KES,
   WITHDRAWAL_THRESHOLD_USD,
 } from '../lib/eastAfrica';
 
@@ -35,7 +35,6 @@ export interface GuideArticle {
 
 export const getEditorialGuides = (country: EastAfricaCountry): GuideArticle[] => {
   const threshold = formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, country);
-  const ppvPerView = formatCurrencyFromKes(5, country);
 
   return [
     {
@@ -46,8 +45,8 @@ export const getEditorialGuides = (country: EastAfricaCountry): GuideArticle[] =
       category: 'Computer Vision & Annotation',
       categoryKey: 'data-work',
       readTime: '8 min read',
-      author: 'Gideon N.',
-      authorRole: 'Platform Founder & Quality Editor',
+      author: 'Editorial Quality Team',
+      authorRole: 'Platform Operations & Quality Review',
       date: 'Reviewed November 2026',
       openingNote:
         'Most rejected image-annotation submissions do not fail because a worker missed a giant bus in the middle of the frame. They fail on small, predictable edge cases: a boda-boda rider merged into one box with the passenger behind him, a pedestrian half-hidden behind a roadside kiosk, or a loose box stretched out to cover empty tarmac. Here is how to handle the street scenes you will actually see in our labeling queue.',
@@ -115,7 +114,7 @@ export const getEditorialGuides = (country: EastAfricaCountry): GuideArticle[] =
           heading: '02. Writing Open-Ended Feedback That Actually Helps Product Teams',
           body: [
             'When a banking, telco, or delivery survey asks why you prefer one service over another, two specific sentences carry far more weight than vague praise. Instead of typing "It is very good and fast," mention a concrete detail from real life—for instance, whether agent float availability in your estate drops after 7:00 PM or whether app menus work smoothly on weak 3G bundles.',
-            'Exactly one curated task drops each day at 08:00 AM EAT with 100% free access (no Worker Pass required). Task rewards are set dynamically by the sponsoring merchant depending on the task complexity and scope—so showing up on time at 8:00 AM EAT and writing authentic feedback directly determines your earnings.'
+            'All marketplace tasks are 100% free and unlocked 24/7 (no Worker Pass and no daily task limit). Task rewards are set dynamically by the sponsoring merchant depending on the task complexity and scope—so writing authentic feedback directly increases your earnings.'
           ],
           example: {
             label: 'Open-Ended Prompt: "Why did you choose your primary mobile wallet?"',
@@ -174,124 +173,85 @@ export const getEditorialGuides = (country: EastAfricaCountry): GuideArticle[] =
     {
       id: 'micropayments-mpesa-momo-guide',
       legacyIds: ['micropayments-mpesa-wise-explained'],
-      title: `Understanding the ${threshold} PayPal Cash-Out Threshold & National ID KYC`,
+      title: `Understanding the ${threshold} PayPal Cash-Out Threshold`,
       subtitle:
-        'Why PayPal payouts unlock from 150 shillings equivalent, how strict Front & Back National ID verification works per country, and why pool deposits stay separate.',
-      category: 'PayPal Payouts & KYC',
+        'Why PayPal payouts unlock from 500 shillings equivalent, how locked PayPal payout emails protect accounts, and why pool deposits stay separate.',
+      category: 'PayPal Payouts',
       categoryKey: 'finance',
       readTime: '6 min read',
-      author: 'Gideon N.',
+      author: 'Treasury & Payments Desk',
       authorRole: 'Treasury & Payments Operations',
       date: 'Reviewed November 2026',
       openingNote:
-        'Contributors want complete clarity on three questions: when can I withdraw via PayPal, what National ID photos are required for KYC approval, and how are task earnings separated from investment deposits? This handbook explains the exact rules.',
+        'Contributors want complete clarity on three questions: when can I withdraw via PayPal, how are payout emails protected, and how are task earnings separated from investment deposits? This handbook explains the exact rules.',
       sections: [
         {
-          heading: `01. Why PayPal Minimum Withdrawals Start at ${threshold} & Require Front/Back ID KYC`,
+          heading: `01. Why PayPal Minimum Withdrawals Start at ${threshold}`,
           body: [
-            `Withdrawals start at ${threshold} (150 Kenyan Shillings converted accurately across Kenya, Uganda, Tanzania, Rwanda, Burundi, South Sudan, Ethiopia, and Somalia) and are disbursed exclusively via PayPal so payouts arrive cleanly without excessive cross-border transfer overhead.`,
-            `To keep the marketplace fraud-free, withdrawals operate under a strict KYC rule: before requesting a PayPal cash-out, you must upload clear photos of BOTH the Front and Back of your country’s official National ID (${country.idDocumentName}) and wait for Platform Owner approval.`
+            `Withdrawals start at ${threshold} (${WITHDRAWAL_THRESHOLD_KES} Kenyan Shillings converted accurately across Kenya, Uganda, Tanzania, Rwanda, Burundi, South Sudan, Ethiopia, and Somalia) and are disbursed exclusively via PayPal so payouts arrive cleanly without excessive cross-border transfer overhead.`,
+            `No National ID KYC upload is required. Simply save and lock your verified PayPal email address inside your account profile so payouts always route to your authentic PayPal account.`
           ],
           checklist: [
-            `Upload clear, uncropped Front and Back photos of your ${country.idDocumentName} in the KYC panel.`,
-            'Verify your PayPal email address inside your profile and ensure Two-Factor Verification is enabled.',
-            'Keep PayPal confirmation transaction IDs whenever funding KES 50+ investment pools or 50% auction escrow deposits.'
+            'Verify and lock your PayPal email address inside your customer profile.',
+            'Enable Two-Factor Verification to safeguard account sign-in and payout details.',
+            'Keep PayPal confirmation transaction IDs whenever funding KES 50+ investment pools or sponsor fees.'
           ]
         },
         {
           heading: '02. Separated Wallets & Investment Pools (PayPal Deposit Only)',
           body: [
-            'Task earnings sit inside your withdrawable contributor wallet strictly for PayPal cash-outs. Deposit-only KES 50+ Investment Pools and 50% Auction Security Escrow deposits are funded exclusively via PayPal Checkout rather than deducting from your pending task earnings balance.',
-            'Treat daily 08:00 AM EAT micro-tasks as supplemental side income—not a guaranteed salary. Each day’s single dropped task carries a reward set by the sponsoring merchant according to task complexity and deliverable requirements.'
+            'Task earnings sit inside your withdrawable contributor wallet strictly for PayPal cash-outs. Deposit-only KES 50+ Investment Pools are funded exclusively via PayPal Checkout rather than deducting from your pending task earnings balance.',
+            'Treat marketplace micro-tasks as supplemental side income—not a guaranteed salary. Every unlocked task is free 24/7 and carries a reward set by the sponsoring merchant according to task complexity and deliverable requirements.'
           ],
           checklist: [
-            'Your earned wallet balance cannot be drained accidentally by pool or auction deposits.',
-            'Daily tasks drop strictly once per day at 08:00 AM EAT—keep time so you do not miss today’s release.',
-            'Contact +254712727558 or WhatsApp 0785909543 if a PayPal verification or KYC review needs attention.'
+            'Your earned wallet balance cannot be drained accidentally by pool deposits.',
+            'Tasks remain open 24/7 with no daily lock window so you can work whenever it fits your schedule.',
+            'Contact our Support Desk or 24/7 AI Helpdesk if a PayPal payout review needs attention.'
           ]
         }
       ]
     },
     {
       id: 'local-auctions-handbook',
-      title: 'Buying & Selling Safely in Auctions: Mandatory 50% PayPal Escrow Deposit',
+      title: 'Buying & Selling Safely in Live Product Auctions',
       subtitle:
-        'How uploading 50% of the product amount upfront into PayPal Escrow protects both real sellers and buyers if an auction issue occurs.',
+        'How clear daylight photos, accurate condition notes, and direct live bidding keep community product auctions reliable without upfront deposit friction.',
       category: 'Product Auctions',
       categoryKey: 'marketplace',
-      readTime: '7 min read',
+      readTime: '6 min read',
       author: 'Marketplace Moderation Team',
       authorRole: 'Trust & Listings Review',
       date: 'Reviewed November 2026',
       openingNote:
-        'Online auctions on real physical goods only build trust when sellers actually ship what they listed and bidders honour real offers. To guarantee trustworthiness, every seller listing a product and every buyer placing a bid or Buy Now order must pay a 50% security escrow deposit via PayPal first.',
+        'Online auctions on real physical goods build lasting trust when sellers photograph items honestly and bidders honour real offers. Anyone with a verified member account can list items or bid directly with zero upfront 50% deposit required.',
       sections: [
         {
-          heading: '01. Honest Daylight Photos + 50% PayPal Seller Escrow Deposit',
+          heading: '01. Honest Daylight Photos & Clear Condition Notes',
           body: [
-            'Before an auction goes live, the seller submits clear daylight photos of the physical item alongside a 50% security escrow deposit via PayPal Checkout. This proves genuine intent on real items rather than fake bait listings.',
-            'State the item’s real condition plainly—battery health, storage size, accessories included, and city for delivery. Once the buyer receives the verified item in good condition, escrow is released smoothly to the seller.'
+            'Before an auction goes live, the seller uploads clear daylight photos of the physical item taken directly with their camera. This proves genuine possession of the item rather than recycled catalog screenshots.',
+            'State the item’s real condition plainly—battery health, storage size, accessories included, and city or delivery terms for handoff. Transparent descriptions attract serious higher bids and faster Buy Now checkouts.'
           ],
           example: {
             label: 'Listing Description Comparison',
-            good: 'Used Redmi Note 12 (128GB, black). Screen has zero cracks; slight scuff near USB-C port. 50% PayPal escrow verified. Pickup in Westlands or courier delivery.',
+            good: 'Used Redmi Note 12 (128GB, black). Screen has zero cracks; slight scuff near USB-C port. Includes original charger. Pickup in Westlands or courier delivery.',
             avoid: 'Clean phone 10/10 brand new serious buyers only pay off-site.'
           },
           checklist: [
             'Upload real photos taken on your own camera rather than stock catalog screenshots.',
-            'Complete the 50% PayPal escrow deposit and enter your verified PayPal reference before publishing.',
-            'Ship promptly and record handoff receipts so escrow clears cleanly.'
+            'Set realistic starting bids, minimum bid increments, and optional Buy Now pricing.',
+            'Specify pickup city and delivery terms clearly so winning buyers know what to expect.'
           ]
         },
         {
-          heading: '02. 50% Buyer Escrow Deposit & Dispute Compensation',
+          heading: '02. Responsible Bidding & Direct Handoff',
           body: [
-            'First-time bidders and Buy Now buyers also commit a 50% PayPal escrow deposit before locking a bid. Because both sides have verified 50% escrow held under platform oversight, unserious ghost bids and seller non-delivery are eliminated.',
-            'If any auction issue occurs—such as an item arriving materially damaged/mismatched or a winning buyer backing out on a real listing—the Platform Owner uses the 50% escrow deposit to compensate the wronged buyer or seller fairly.'
+            'Bidders can place standard bids, Quick Bids (+minimum increment), or complete an instant Buy Now purchase directly on active listings.',
+            'Once an auction closes or sells via Buy Now, buyer and seller coordinate inspection and delivery directly under platform moderation oversight.'
           ],
           checklist: [
-            'Complete your 50% PayPal escrow deposit before bidding or clicking Buy Now.',
-            'Never send off-platform payments that bypass verified PayPal escrow protection.',
-            'Report any shipping or item discrepancy immediately to support with your auction ID.'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'pay-per-view-status-guide',
-      title: `Free Pay-Per-View Status Uploads: Earning ${ppvPerView}/View & 24h Auto-Payouts`,
-      subtitle: `Upload funny videos or your own photos for free inside the platform, collect ${ppvPerView} per registered member view, and receive automatic wallet settlement after 24 hours.`,
-      category: 'Pay-Per-View Statuses',
-      categoryKey: 'marketplace',
-      readTime: '6 min read',
-      author: 'Community Creators Desk',
-      authorRole: 'Feed Moderation & Creator Support',
-      date: 'Reviewed November 2026',
-      openingNote:
-        'Everyday comedy clips, street moments, and relatable East African photos already draw huge daily engagement. With our internal Pay-Per-View Status Feed, registered members post short statuses directly inside the platform with zero purchase or pass required, and earn for every fellow member who watches within the 24-hour status window.',
-      sections: [
-        {
-          heading: `01. 100% Free to Upload — ${ppvPerView} Per Registered Customer View`,
-          body: [
-            `Uploading a funny video, funny meme photo, or your own original photo/video inside Pay-Per-View costs zero shillings—no subscription pass, no deposit, and no external social link requirements.`,
-            `Once published, every unique registered member on Gideon Global Tasks who opens your status adds ${ppvPerView} directly to your live 24-hour view tally. Self-views and duplicate views from the same viewer account are filtered automatically so payouts stay fair.`
-          ],
-          checklist: [
-            'Sign in or register for free—no pass upgrade required to upload or watch statuses.',
-            'Media stays strictly inside the platform; share funny original videos or photos with clear captions.',
-            `Each unique fellow member view adds ${ppvPerView} toward your status balance.`
-          ]
-        },
-        {
-          heading: '02. Automatic 24-Hour Status Reading & Wallet Settlement',
-          body: [
-            'Every uploaded status stays live on a 24-hour status clock visible directly on each card. As soon as the 24-hour window completes, our server automatically reads the final verified view count, multiplies views by 5 shillings per view, and credits the payout straight into your withdrawable wallet.',
-            'No manual claim form is required—keep sharing relatable original moments and track both live pending earnings and settled payouts inside the Pay-Per-View tab.'
-          ],
-          checklist: [
-            'Check the countdown timer on each status card to see hours and minutes remaining.',
-            'Do not upload stolen spam, abusive media, or empty black frames.',
-            'Settled 24-hour earnings combine with task rewards toward the standard cash-out threshold.'
+            'Inspect photos, condition badges, and seller delivery notes before placing a bid.',
+            'Only commit bids you are ready to honour upon auction close.',
+            'Report any suspicious or misleading listing immediately to support with your auction ID.'
           ]
         }
       ]

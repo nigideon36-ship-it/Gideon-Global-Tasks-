@@ -2,8 +2,8 @@ import React from 'react';
 import { useTasks } from '../context/TaskContext';
 import { useAuth } from '../context/AuthContext';
 import { useRegion } from '../context/RegionContext';
-import { formatCurrencyFromUsd } from '../lib/eastAfrica';
-import { Wallet, Globe, Flame, LogIn, LogOut, ShieldCheck, MapPin, Lock, Bot, User } from 'lucide-react';
+import { formatCurrencyFromUsd, REFERRAL_BONUS_KES } from '../lib/eastAfrica';
+import { Wallet, Globe, Flame, LogIn, LogOut, ShieldCheck, MapPin, Lock, Bot, User, MessageSquare } from 'lucide-react';
 import { ThemeColorPicker } from './ThemeColorPicker';
 
 export const Navbar: React.FC = () => {
@@ -123,7 +123,7 @@ export const Navbar: React.FC = () => {
               activeTab === 'referrals' ? 'text-white font-semibold underline decoration-sky-300 underline-offset-4' : 'hover:text-white'
             }`}
           >
-            Referrals (20%)
+            Referrals ({REFERRAL_BONUS_KES} KSh)
           </a>
           <a
             href="/investments"
@@ -150,16 +150,29 @@ export const Navbar: React.FC = () => {
             Auctions
           </a>
           <a
-            href="/pay-per-view"
+            href="/brand-campaigns"
             onClick={(e) => {
               e.preventDefault();
-              setActiveTab('pay-per-view');
+              setActiveTab('brand-campaigns');
             }}
             className={`whitespace-nowrap shrink-0 transition-colors ${
-              activeTab === 'pay-per-view' ? 'text-white font-semibold underline decoration-emerald-300 underline-offset-4' : 'hover:text-white'
+              activeTab === 'brand-campaigns' ? 'text-white font-semibold underline decoration-emerald-300 underline-offset-4' : 'hover:text-white'
             }`}
           >
-            Pay-Per-View (Free)
+            Brand Sponsors
+          </a>
+          <a
+            href="/chat"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveTab('chat');
+            }}
+            className={`whitespace-nowrap shrink-0 transition-colors flex items-center gap-1 ${
+              activeTab === 'chat' ? 'text-white font-semibold underline decoration-emerald-300 underline-offset-4' : 'hover:text-white'
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-emerald-300" />
+            <span>Chat</span>
           </a>
           <a
             href="/testimonials"
@@ -278,6 +291,23 @@ export const Navbar: React.FC = () => {
             <span className="font-mono">{userStats.streakDays}d</span>
             <span className="text-[10px] text-amber-300 font-semibold">{userStats.streakDays >= 7 ? '+20%' : '+10%'}</span>
           </button>
+
+          <a
+            href="/chat"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveTab('chat');
+            }}
+            aria-label="Open Community Chat"
+            className={`lg:hidden flex items-center gap-1 px-2.5 py-2 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'chat'
+                ? 'bg-emerald-600 text-white border-emerald-400'
+                : 'bg-emerald-600/90 hover:bg-emerald-500 text-white border-emerald-400/50'
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+            <span>Chat</span>
+          </a>
 
           <button
             type="button"

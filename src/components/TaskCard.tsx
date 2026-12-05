@@ -3,7 +3,7 @@ import { Task } from '../types/tasks';
 import { useTasks } from '../context/TaskContext';
 import { useRegion } from '../context/RegionContext';
 import { formatCurrencyFromUsd } from '../lib/eastAfrica';
-import { ArrowRight, Star, Check, Lock, Share2 } from 'lucide-react';
+import { ArrowRight, Star, Check, Share2 } from 'lucide-react';
 import { CANONICAL_PLATFORM_ORIGIN } from '../utils/platformUrl';
 
 interface Props {
@@ -13,10 +13,9 @@ interface Props {
 }
 
 export const TaskCard: React.FC<Props> = ({ task, isDailyDrop = false, onSelect }) => {
-  const { userStats, referralStats, dailyQuotaStatus, dailyDropInfo } = useTasks();
+  const { userStats, referralStats } = useTasks();
   const { selectedCountry } = useRegion();
   const isCompleted = userStats.completedTaskIds.includes(task.id);
-  const eligibility = dailyQuotaStatus.canDoTask(task);
 
   const categoryNameMap: Record<string, string> = {
     survey: 'Survey',
@@ -38,7 +37,7 @@ export const TaskCard: React.FC<Props> = ({ task, isDailyDrop = false, onSelect 
     const message = [
       `Earn ${rewardLabel} on Gideon Global Tasks (${selectedCountry.name} & East Africa)!`,
       `Task: ${task.title}`,
-      `Category: ${categoryLabel} · Est. ${task.estimatedMinutes} mins · Daily 08:00 AM EAT Drop`,
+      `Category: ${categoryLabel} · Est. ${task.estimatedMinutes} mins · 100% Free 24/7 Open Access`,
       `Join & claim free now: ${taskUrl}`,
     ].join('\n');
 
@@ -47,11 +46,7 @@ export const TaskCard: React.FC<Props> = ({ task, isDailyDrop = false, onSelect 
 
   return (
     <div
-      className={`bg-white rounded-2xl border p-5 md:p-6 transition-all hover:shadow-md flex flex-col justify-between group ${
-        isDailyDrop && dailyDropInfo.isDropWindowOpen
-          ? 'border-emerald-400 ring-2 ring-emerald-200/70'
-          : 'border-slate-200 hover:border-slate-300'
-      }`}
+      className="bg-white rounded-2xl border p-5 md:p-6 transition-all hover:shadow-md flex flex-col justify-between group border-slate-200 hover:border-slate-300"
     >
       <div>
         <div className="flex items-center justify-between gap-2 text-xs text-slate-500 mb-2.5">
@@ -61,7 +56,7 @@ export const TaskCard: React.FC<Props> = ({ task, isDailyDrop = false, onSelect 
             </span>
             {isDailyDrop && (
               <span className="text-[11px] font-bold text-emerald-700">
-                · {dailyDropInfo.isDropWindowOpen ? "Today's 8:00 AM Drop" : 'Scheduled 8:00 AM Drop'}
+                · Free 24/7 Open Access
               </span>
             )}
             <span aria-hidden="true">·</span>
@@ -118,7 +113,7 @@ export const TaskCard: React.FC<Props> = ({ task, isDailyDrop = false, onSelect 
         </div>
       </div>
 
-      {/* Card Footer: Merchant-Set Reward & Daily Drop Action CTA */}
+      {/* Card Footer: Merchant-Set Reward & Open-Access Action CTA */}
       <div className="pt-4 flex items-center justify-between gap-2">
         <div>
           <span className="text-[10px] text-slate-400 block uppercase font-bold tracking-wider">
@@ -138,22 +133,6 @@ export const TaskCard: React.FC<Props> = ({ task, isDailyDrop = false, onSelect 
             >
               <Check className="w-3.5 h-3.5" />
               <span>Completed</span>
-            </button>
-          ) : !eligibility.allowed ? (
-            <button
-              type="button"
-              onClick={() => onSelect(task)}
-              title={eligibility.reason}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-              <span>
-                {eligibility.reasonCode === 'BEFORE_8AM_DROP'
-                  ? `Drops 8:00 AM (${dailyDropInfo.countdownLabel})`
-                  : eligibility.reasonCode === 'DAILY_LIMIT_REACHED'
-                  ? `Daily Limit (${dailyQuotaStatus.usedToday}/${dailyQuotaStatus.rule.dailyLimit})`
-                  : 'Next 8:00 AM Drop'}
-              </span>
             </button>
           ) : (
             <button

@@ -787,7 +787,7 @@ export function updateCustomerProfileDetails(
   // Strict Account-Wide Permanent Lock Enforcement for My Account section
   if (record.accountDetailsLocked && !canBypassLock) {
     throw new ImmutableFieldError(
-      'Your My Account details (Full Name, Email, City, Bio, Social Handles, Phone & PayPal Payout Details) are permanently locked and cannot be changed. Contact Support (+254712727558 / WhatsApp 0785909543) for verified account recovery.'
+      'Your My Account details (Full Name, Email, City, Bio, Social Handles, Phone & PayPal Payout Details) are permanently locked and cannot be changed. Open the Contact Support Desk (/contact) for verified account recovery.'
     );
   }
 
@@ -798,7 +798,7 @@ export function updateCustomerProfileDetails(
       const normalizedIncoming = normalizeEastAfricaPhone(incomingPhoneRaw, record.countryCode);
       if (incomingPhoneRaw && normalizedIncoming !== record.phone) {
         throw new ImmutableFieldError(
-          'Your registered mobile phone number is permanently locked and cannot be changed. Contact support (+254712727558 / WhatsApp 0785909543) for verified account recovery.'
+          'Your registered mobile phone number is permanently locked and cannot be changed. Open the Contact Support Desk (/contact) for verified account recovery.'
         );
       }
     } else if (incomingPhoneRaw) {
@@ -843,7 +843,7 @@ export function updateCustomerProfileDetails(
         incomingHolder !== record.withdrawalDetails.accountHolderName
       ) {
         throw new ImmutableFieldError(
-          'Your PayPal payout details are locked after setup and cannot be changed by customers. Contact the Owner/Support (+254712727558 / WhatsApp 0785909543) for verified payout changes.'
+          'Your PayPal payout details are locked after setup and cannot be changed by customers. Open a Support Ticket via the Contact Desk (/contact) for verified payout recovery.'
         );
       }
     } else if (updates.withdrawalAccount) {
@@ -958,7 +958,7 @@ export function deactivateCustomerAccount(params: {
   }
   if (isProtectedAdminIdentifier({ phone: record.phone, email: record.email, countryCode: record.countryCode })) {
     throw new Error(
-      'Protected Platform Owner / Admin account (+254712727558 / nigideon36@gmail.com) cannot be deactivated.'
+      'Protected Platform Owner / Admin account cannot be deactivated.'
     );
   }
   const now = new Date().toISOString();
@@ -1001,7 +1001,7 @@ export function deleteCustomerAccountPermanently(params: {
   }
   if (isProtectedAdminIdentifier({ phone: record.phone, email: record.email, countryCode: record.countryCode })) {
     throw new Error(
-      'Protected Platform Owner / Admin account (+254712727558 / nigideon36@gmail.com) cannot be deleted.'
+      'Protected Platform Owner / Admin account cannot be deleted.'
     );
   }
 
@@ -1384,7 +1384,7 @@ export function banCustomerPermanently(params: {
 }): CustomerRecord | null {
   if (isProtectedAdminIdentifier(params)) {
     throw new Error(
-      'Protected Platform Owner / Admin number (+254712727558) or email (nigideon36@gmail.com) cannot be banned.'
+      'Protected Platform Owner / Admin account cannot be banned.'
     );
   }
 
@@ -1408,13 +1408,13 @@ export function banCustomerPermanently(params: {
 
   if (target && isProtectedAdminIdentifier({ phone: target.phone, email: target.email, countryCode: target.countryCode })) {
     throw new Error(
-      'Protected Platform Owner / Admin number (+254712727558) or email (nigideon36@gmail.com) cannot be banned.'
+      'Protected Platform Owner / Admin account cannot be banned.'
     );
   }
 
   const cleanReason =
     String(params.reason || '').trim().slice(0, 240) ||
-    'Violated platform KYC verification or payout integrity policy.';
+    'Violated platform integrity or PayPal payout policy.';
   const now = new Date().toISOString();
 
   if (params.uid) bannedReasonsByKey.set(`uid:${params.uid}`, cleanReason);

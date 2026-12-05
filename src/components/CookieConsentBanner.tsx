@@ -70,7 +70,7 @@ export const CookieConsentBanner: React.FC = () => {
   return (
     <aside
       aria-label="Cookie consent banner"
-      className="fixed bottom-4 left-4 right-4 md:left-auto md:right-6 md:max-w-xl z-50 bg-white/98 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200/90 p-5 animate-in slide-in-from-bottom-5 duration-300"
+      className="fixed bottom-20 md:bottom-4 left-4 right-4 md:left-6 md:right-auto md:max-w-lg z-40 bg-white/98 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200/90 p-5 animate-in slide-in-from-bottom-5 duration-300"
     >
       <div className="flex items-start gap-3.5">
         <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 mt-0.5 border border-amber-200/60">

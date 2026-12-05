@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTasks } from '../context/TaskContext';
 import { useRegion } from '../context/RegionContext';
-import { formatCurrencyFromUsd, WITHDRAWAL_THRESHOLD_USD } from '../lib/eastAfrica';
+import { formatCurrencyFromUsd, WITHDRAWAL_THRESHOLD_KES, WITHDRAWAL_THRESHOLD_USD } from '../lib/eastAfrica';
 import { AlertTriangle, ArrowLeft, ExternalLink } from 'lucide-react';
 
 export const DisclaimerView: React.FC = () => {
@@ -44,18 +44,18 @@ export const DisclaimerView: React.FC = () => {
       <section className="space-y-3">
         <h2 className="text-xl font-bold text-slate-900">1. Earnings &amp; Income Representation Disclaimer</h2>
         <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-          Gideon Global Tasks provides a structured daily micro-work marketplace where 1 vetted task is dropped per day at 08:00 AM EAT with zero Worker Pass fees. Task rewards vary depending on the specific task type and the budget set by the sponsoring merchant. Any reward examples cited across the site do not represent a guaranteed fixed salary.
+          Gideon Global Tasks provides a structured micro-work marketplace where all vetted tasks are 100% free and open 24/7 with zero Worker Pass fees and no daily drop limits. Task rewards vary depending on the specific task type and the budget set by the sponsoring merchant. Any reward examples cited across the site do not represent a guaranteed fixed salary.
         </p>
         <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-          Your individual earnings depend on catching the 8:00 AM EAT daily task drop on time, merchant bounty availability, your accuracy audit scores, and geographic eligibility.
+          Your individual earnings depend on task volume, merchant bounty availability, your accuracy audit scores, and geographic eligibility.
         </p>
       </section>
 
       {/* Payout Rail Disclosures */}
       <section className="space-y-3">
-        <h2 className="text-xl font-bold text-slate-900">2. PayPal-Only Withdrawals, Strict KYC &amp; Auction Escrow</h2>
+        <h2 className="text-xl font-bold text-slate-900">2. PayPal-Only Withdrawals &amp; Brand Sponsorships</h2>
         <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-          Withdrawals begin once a contributor reaches the approved balance threshold of <strong>{formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}</strong> (150 Shillings equivalent) and passes strict KYC verification (front and back photos of their National ID). All deposits and payouts operate exclusively through <strong>PayPal</strong>. Real-product auction participants must maintain a mandatory 50% PayPal escrow deposit to cover dispute compensation between buyer and seller.
+          Withdrawals begin once a contributor reaches the approved balance threshold of <strong>{formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}</strong> ({WITHDRAWAL_THRESHOLD_KES} Shillings equivalent). All contributor payouts and platform checkouts operate exclusively through <strong>PayPal</strong>. Global brand sponsorship commissions (15%) are remitted directly to the Platform Owner (<code className="font-mono">nigideon36@gmail.com</code>) via PayPal upon payment approval.
         </p>
       </section>
 
@@ -94,7 +94,7 @@ export const DisclaimerView: React.FC = () => {
       <section className="space-y-3">
         <h2 className="text-xl font-bold text-slate-900">4. Trademark &amp; Brand Attribution Notice</h2>
         <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-          Google and Google AdSense are trademarks of Google LLC. PayPal is a trademark of PayPal Holdings, Inc. All product and company names are used strictly for identification. User-uploaded photos and short videos in the Pay-Per-View Status Feed remain the responsibility of their respective uploaders and are hosted exclusively within the platform.
+          Google and Google AdSense are trademarks of Google LLC. PayPal is a trademark of PayPal Holdings, Inc. All product and company names are used strictly for identification. Product auction listings and brand campaign briefs remain the responsibility of their respective posters.
         </p>
       </section>
 

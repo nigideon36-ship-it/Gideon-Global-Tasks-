@@ -49,7 +49,7 @@ export const ContactUsView: React.FC = () => {
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
-        setError(data?.error || 'Could not submit inquiry right now. Please try WhatsApp or Call.');
+        setError(data?.error || 'Could not submit inquiry right now. Please try the 24/7 Live AI Helpdesk or retry shortly.');
         return;
       }
       setSubmitted(true);
@@ -58,7 +58,7 @@ export const ContactUsView: React.FC = () => {
       setSubject('');
       setMessage('');
     } catch {
-      setError('Network error submitting inquiry. Please try WhatsApp 0785909543 or Call +254712727558.');
+      setError('Network error submitting inquiry. Please retry or use our 24/7 Live AI Helpdesk.');
     } finally {
       setSubmitting(false);
     }
@@ -97,13 +97,10 @@ export const ContactUsView: React.FC = () => {
                   <Mail className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[11px] block">Primary Support Email</span>
-                  <a
-                    href="mailto:nigideon36@gmail.com"
-                    className="font-mono text-emerald-400 hover:underline font-semibold"
-                  >
-                    nigideon36@gmail.com
-                  </a>
+                  <span className="text-slate-400 text-[11px] block">Official Support Routing</span>
+                  <span className="text-emerald-300 font-semibold">
+                    Verified Support Ticket Desk (Private Queue)
+                  </span>
                 </div>
               </div>
 
@@ -112,30 +109,14 @@ export const ContactUsView: React.FC = () => {
                   <Phone className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[11px] block">If Customers Experience Issues (Call)</span>
-                  <a
-                    href="tel:+254712727558"
-                    className="font-mono text-sky-300 hover:underline font-semibold"
+                  <span className="text-slate-400 text-[11px] block">Live Assistance</span>
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent('gideon:open-ai-chat'))}
+                    className="text-sky-300 hover:underline font-semibold cursor-pointer text-left"
                   >
-                    +254712727558
-                  </a>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0 text-emerald-400">
-                  <MessageSquare className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Customer Support WhatsApp</span>
-                  <a
-                    href="https://wa.me/254785909543"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-mono text-emerald-300 hover:underline font-semibold"
-                  >
-                    0785909543
-                  </a>
+                    24/7 Live AI Helpdesk &amp; Escalation
+                  </button>
                 </div>
               </div>
 
@@ -154,14 +135,14 @@ export const ContactUsView: React.FC = () => {
                   <ShieldCheck className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[11px] block">Escrow &amp; Payout Inquiries</span>
-                  <span className="text-slate-200">PayPal Payouts, ID KYC &amp; 50% Escrow</span>
+                  <span className="text-slate-400 text-[11px] block">Payout &amp; Account Inquiries</span>
+                  <span className="text-slate-200">PayPal Payouts, Brand Sponsors &amp; Auctions</span>
                 </div>
               </div>
             </div>
 
             <div className="pt-4 border-t border-white/10 text-[11px] text-slate-400">
-              Gideon Global Tasks · East Africa Micro-Work, Auctions &amp; Pay-Per-View Platform.
+              Gideon Global Tasks · Micro-Work, Brand Sponsors &amp; Product Auctions Platform.
             </div>
           </div>
 
@@ -172,7 +153,7 @@ export const ContactUsView: React.FC = () => {
               <span>Instant Live AI Customer Chat</span>
             </h4>
             <p className="text-blue-100 text-[11px] leading-relaxed">
-              Have a question right now about Front &amp; Back National ID KYC, 8:00 AM EAT daily tasks, 50% auction escrow, or {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} PayPal payouts? Ask our Live AI assistant 24/7.
+              Have a question right now about Global Brand Sponsors, free 24/7 tasks, product auctions, or {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} PayPal payouts? Ask our Live AI assistant 24/7.
             </p>
             <button
               type="button"
@@ -189,7 +170,7 @@ export const ContactUsView: React.FC = () => {
               <span>Looking for Quick Answers?</span>
             </h4>
             <p className="text-slate-500 text-[11px] leading-relaxed">
-              Before submitting a ticket, check our detailed FAQ covering minimum PayPal withdrawal limits ({formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}), strict Front/Back ID KYC, daily 8:00 AM EAT drops, and 50% auction escrow.
+              Before submitting a ticket, check our detailed FAQ covering minimum PayPal withdrawal limits ({formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}), free 24/7 tasks, Global Brand Sponsors, and live product auctions.
             </p>
             <button
               onClick={() => setActiveTab('faq')}
@@ -209,7 +190,7 @@ export const ContactUsView: React.FC = () => {
               </div>
               <h3 className="text-lg font-bold text-slate-900">Inquiry Received Successfully!</h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                Thank you for contacting Gideon Global Tasks. A confirmation has been routed to our support desk (<code className="bg-slate-100 px-1 py-0.5 rounded font-mono text-slate-800">nigideon36@gmail.com</code>). One of our team members will respond within 24 hours.
+                Thank you for contacting Gideon Global Tasks. Your ticket has been routed securely to our internal Support Desk. One of our team members will respond within 24 hours.
               </p>
               <button
                 type="button"
@@ -269,8 +250,8 @@ export const ContactUsView: React.FC = () => {
                     onChange={(e) => setCategory(e.target.value as any)}
                     className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors cursor-pointer"
                   >
-                    <option value="worker">Contributor Support (8 AM Tasks, KYC, Streaks)</option>
-                    <option value="billing">PayPal Payouts, Investment Pools &amp; 50% Escrow</option>
+                    <option value="worker">Contributor Support (Free 24/7 Tasks, Brand Campaigns, Streaks)</option>
+                    <option value="billing">PayPal Payouts, Investment Pools &amp; Auctions</option>
                     <option value="requester">Enterprise Requester (Submit Datasets)</option>
                     <option value="partnership">Google AdSense, Media & Partnerships</option>
                   </select>
@@ -282,7 +263,7 @@ export const ContactUsView: React.FC = () => {
                     type="text"
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
-                    placeholder="e.g. PayPal Payout & National ID KYC Review"
+                    placeholder="e.g. PayPal Payout or Brand Campaign Inquiry"
                     className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
                   />
                 </div>

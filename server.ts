@@ -6,7 +6,7 @@ import compression from 'compression';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import { adminDb } from './src/lib/firebase-admin.ts';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { requireAuth, optionalAuth, requireOwner, OWNER_EMAIL, type AuthRequest } from './src/middleware/auth.ts';
 import { getOrCreateUser } from './src/db/users.ts';
 import { db } from './src/db/index.ts';
@@ -22,6 +22,7 @@ import {
   formatCurrencyFromKes,
   WITHDRAWAL_THRESHOLD_KES,
   WITHDRAWAL_THRESHOLD_USD,
+  REFERRAL_BONUS_KES,
   meetsWithdrawalThreshold,
   isEastAfricaCountryCode,
   isEastAfricaPhone,
@@ -71,16 +72,6 @@ import {
   hydrateAuctionFromClient,
 } from './src/lib/auctionsStore.ts';
 import {
-  listPpvFeed,
-  createPpvPost,
-  recordPpvView,
-  resolvePpvMediaFilePath,
-  deletePpvPost,
-  ownerForceSettlePpvPost,
-  processMaturePpvStatuses,
-  hydratePpvFromClient,
-} from './src/lib/ppvStore.ts';
-import {
   createSupportTicket,
   listAllSupportTickets,
   updateSupportTicket,
@@ -104,22 +95,13 @@ import {
   buildPayPalCheckoutLinks,
   capturePayPalRestOrder,
   createPayPalOrderOrLink,
-  dispatchZapierWorkflowEvent,
-  getPublicPayPalAndZapierStatus,
-  recordZapierLog,
-  updatePayPalAndZapierConfig,
-} from './src/lib/paypalAndZapier.ts';
-import {
-  getKycByUid,
-  getOrHydrateKycByUid,
-  getKycStatusForUid,
-  isCustomerKycApproved,
-  submitKycSubmission,
-  hydrateKycFromClientBackup,
-  listAllKycSubmissions,
-  approveKycSubmission,
-  rejectKycSubmission,
-} from './src/lib/kycStore.ts';
+  getOwnerPayPalStatus,
+  getPublicPayPalStatus,
+  recordPayPalWebhookLog,
+  resolvePayPalCheckoutRedirect,
+  toPublicPayPalLink,
+  updatePayPalConfig,
+} from './src/lib/paypalGateway.ts';
 import {
   createWithdrawalRequest,
   hydrateWithdrawalsFromFirestore,
@@ -132,6 +114,7 @@ import {
 import {
   hydrateCustomerStatesFromFirestore,
   getOrCreateCustomerState,
+  getCustomerStateSnapshot,
   saveMergedCustomerState,
   registerReferralAttribution,
   recordServerWithdrawalDebit,
@@ -167,6 +150,10 @@ import {
 import {
   executeLiveOutboundTransfer,
   getGatewayReadiness,
+  getPublicAutoPayoutStatus,
+  hydrateAutoPayoutFromFirestore,
+  tryInstantAutoPayout,
+  updateAutoPayoutConfig,
   type PayoutGatewayMode,
 } from './src/lib/payoutGateway.ts';
 import {
@@ -188,15 +175,57 @@ import {
   getUserDailyQuotaRecord,
   validateAndRecordDailyTaskUsage,
 } from './src/lib/dailyQuotaStore.ts';
+import {
+  ALLOWED_BRAND_PLATFORMS,
+  BRAND_COMMISSION_PERCENT,
+  applyToBrandCampaign,
+  createBrandCampaign,
+  decideBrandApplication,
+  deleteBrandCampaignById,
+  getBrandApplicationById,
+  getBrandCampaignById,
+  getResolvedOwnerPayPalEmail,
+  hydrateBrandCampaignsFromFirestore,
+  listAllBrandCampaignsForOwner,
+  listApplicationsForCampaign,
+  listBrandCampaignWorkspaceData,
+  markBrandPaymentApprovedAndOrderCreated,
+  settleBrandCommissionPayment,
+  submitBrandDeliverable,
+  toPublicBrandApplication,
+  updateBrandCampaignStatus,
+  verifyBrandAuthorization,
+} from './src/lib/brandCampaignsStore.ts';
+import {
+  addChatMessage,
+  createGroupChat,
+  createOrOpenDirectChat,
+  hydrateCommunityChatFromFirestore,
+  listChatsForUser,
+  listMessagesForChat,
+  listNonPiiCreators,
+  registerChatSseClient,
+  resolveVoiceNoteFile,
+  saveVoiceNoteAudio,
+  touchChatUserProfile,
+} from './src/lib/communityChatStore.ts';
+import { adminAuth } from './src/lib/firebase-admin.ts';
 
 dotenv.config();
 void hydrateWithdrawalsFromFirestore();
 void hydrateCustomerStatesFromFirestore();
+void hydrateAutoPayoutFromFirestore();
+void hydrateBrandCampaignsFromFirestore();
+void hydrateCommunityChatFromFirestore();
 
 const app = express();
 app.use(compression({
   filter: (req, res) => {
-    if (req.path === '/api/chat/stream' || req.headers.accept === 'text/event-stream') {
+    if (
+      req.path === '/api/chat/stream' ||
+      req.path === '/api/community-chat/stream' ||
+      req.headers.accept === 'text/event-stream'
+    ) {
       return false;
     }
     return compression.filter(req, res);
@@ -223,18 +252,30 @@ app.use((_req, res, next) => {
   next();
 });
 
-// Shared Gemini client utility
-const apiKey = process.env.GEMINI_API_KEY || '';
-let ai: GoogleGenAI | null = null;
-if (apiKey) {
-  ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
+// Shared Gemini client utility (lazy resolution across supported key env vars)
+let cachedGeminiKey = '';
+let cachedGeminiClient: GoogleGenAI | null = null;
+
+function getGeminiClient(): GoogleGenAI | null {
+  const key = (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.API_KEY ||
+    ''
+  ).trim();
+  if (!key) return null;
+  if (!cachedGeminiClient || cachedGeminiKey !== key) {
+    cachedGeminiKey = key;
+    cachedGeminiClient = new GoogleGenAI({
+      apiKey: key,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
       },
-    },
-  });
+    });
+  }
+  return cachedGeminiClient;
 }
 
 // Publisher & Search Engine Configuration
@@ -611,37 +652,52 @@ app.post('/api/publisher-config', requireOwner, (req: AuthRequest, res) => {
   res.json({ success: true, config: publisherConfig });
 });
 
-// --- PayPal International Payment Gateway & Zapier Workflow Integration (Only Supported Gateway) ---
+// --- PayPal International Payment Gateway (Only Supported Gateway) ---
 const payPalOrders = new Map<string, any>();
 
 app.get('/api/paypal/config', (_req, res) => {
   return res.json({
     success: true,
-    ...getPublicPayPalAndZapierStatus(),
+    ...getPublicPayPalStatus(),
+  });
+});
+
+app.get('/api/owner/paypal/config', requireOwner, (_req, res) => {
+  return res.json({
+    success: true,
+    ...getOwnerPayPalStatus(),
   });
 });
 
 app.post('/api/paypal/config', requireOwner, (req, res) => {
   try {
-    const { enabled, primaryEmail, payPalMeHandle, mode, zapierWebhookUrl } = req.body || {};
-    const status = updatePayPalAndZapierConfig({
+    const { enabled, primaryEmail, payPalMeHandle, mode } = req.body || {};
+    const status = updatePayPalConfig({
       enabled: enabled !== undefined ? Boolean(enabled) : undefined,
       primaryEmail: primaryEmail !== undefined ? String(primaryEmail) : undefined,
       payPalMeHandle: payPalMeHandle !== undefined ? String(payPalMeHandle) : undefined,
       mode: mode === 'sandbox' ? 'sandbox' : mode === 'live' ? 'live' : undefined,
-      zapierWebhookUrl: zapierWebhookUrl !== undefined ? String(zapierWebhookUrl) : undefined,
     });
     return res.json({
       success: true,
-      message: 'PayPal International & Zapier workflow settings saved.',
+      message: 'PayPal International settings saved.',
       ...status,
     });
   } catch (err: any) {
     return res.status(400).json({
       success: false,
-      error: err?.message || 'Could not update PayPal & Zapier configuration.',
+      error: err?.message || 'Could not update PayPal configuration.',
     });
   }
+});
+
+// Opaque PayPal checkout redirect so only PayPal Payment Buttons appear publicly
+app.get('/api/paypal/pay/:refId', (req, res) => {
+  const targetUrl = resolvePayPalCheckoutRedirect(String(req.params.refId || ''));
+  if (!targetUrl) {
+    return res.status(404).send('PayPal checkout session unavailable or paused.');
+  }
+  return res.redirect(302, targetUrl);
 });
 
 app.post('/api/paypal/generate-link', optionalAuth, (req: AuthRequest, res) => {
@@ -655,23 +711,14 @@ app.post('/api/paypal/generate-link', optionalAuth, (req: AuthRequest, res) => {
       returnUrl: returnUrl ? String(returnUrl) : undefined,
     });
 
-    void dispatchZapierWorkflowEvent({
-      event: 'paypal_link_generated',
-      amountUsd: linkEntry.amountUsd,
-      transactionId: linkEntry.id,
-      payerEmail: req.user?.email,
-      payerName: req.user?.name,
-      packageId: linkEntry.packageId,
-      itemName: linkEntry.itemName,
-      data: {
-        checkoutUrl: linkEntry.checkoutUrl,
-        payPalMeUrl: linkEntry.payPalMeUrl,
-      },
-    });
+    const isOwnerCaller =
+      req.user?.authKind === 'firebase' &&
+      req.user?.email?.toLowerCase() === OWNER_EMAIL &&
+      Boolean(req.user?.email_verified);
 
     return res.json({
       success: true,
-      link: linkEntry,
+      link: isOwnerCaller ? linkEntry : toPublicPayPalLink(linkEntry),
     });
   } catch (err: any) {
     return res.status(400).json({
@@ -718,23 +765,15 @@ app.post('/api/paypal/create-order', optionalAuth, async (req: AuthRequest, res)
       },
     });
 
-    void dispatchZapierWorkflowEvent({
-      event: 'paypal_order_created',
-      amountUsd: result.amountUsd,
-      transactionId: result.orderId,
-      payerEmail: req.user?.email,
-      payerName: req.user?.name,
-      packageId: packageId ? String(packageId) : undefined,
-      itemName: result.itemName,
-      data: {
-        approveUrl: result.approveUrl,
-        payPalMeUrl: result.payPalMeUrl,
-      },
-    });
-
     return res.json({
       success: true,
-      ...result,
+      orderId: result.orderId,
+      linkId: result.linkId,
+      restApiOrder: result.restApiOrder,
+      approveUrl: result.approveUrl,
+      amountUsd: result.amountUsd,
+      itemName: result.itemName,
+      mode: result.mode,
     });
   } catch (err: any) {
     return res.status(400).json({
@@ -786,14 +825,6 @@ app.post('/api/paypal/capture-order', optionalAuth, async (req: AuthRequest, res
           Item: prev?.itemName || 'PayPal Checkout Order',
         },
       });
-
-      void dispatchZapierWorkflowEvent({
-        event: 'paypal_payment_completed',
-        amountUsd,
-        transactionId: capture.transactionId || orderId,
-        payerEmail: capture.payerEmail || req.user?.email,
-        itemName: prev?.itemName,
-      });
     }
 
     return res.json({ success: true, ...capture });
@@ -821,7 +852,7 @@ app.post('/api/paypal/submit-proof', optionalAuth, (req: AuthRequest, res) => {
     const txRecord = upsertPlatformTransaction({
       id: `PP-${cleanTxn}`,
       kind: 'investment_deposit',
-      title: `PayPal Payment Proof: ${String(itemName || packageId || 'Investment / Escrow')}`,
+      title: `PayPal Payment Proof: ${String(itemName || packageId || 'Investment / Brand Campaign')}`,
       customerLabel: String(payerName || cleanEmail || 'PayPal Buyer'),
       gatewayOrMethod: 'PayPal (USD)',
       currency: 'USD',
@@ -850,19 +881,9 @@ app.post('/api/paypal/submit-proof', optionalAuth, (req: AuthRequest, res) => {
       },
     });
 
-    void dispatchZapierWorkflowEvent({
-      event: 'paypal_proof_submitted',
-      amountUsd: numericUsd,
-      transactionId: cleanTxn,
-      payerEmail: cleanEmail || undefined,
-      payerName: payerName ? String(payerName) : undefined,
-      packageId: packageId ? String(packageId) : undefined,
-      itemName: itemName ? String(itemName) : undefined,
-    });
-
     return res.status(201).json({
       success: true,
-      message: `PayPal Transaction ${cleanTxn} received! Owner verification & Zapier automation workflow triggered.`,
+      message: `PayPal Transaction ${cleanTxn} received! Owner verification triggered.`,
       transaction: txRecord,
     });
   } catch (err: any) {
@@ -871,99 +892,6 @@ app.post('/api/paypal/submit-proof', optionalAuth, (req: AuthRequest, res) => {
       error: err?.message || 'Could not submit PayPal receipt.',
     });
   }
-});
-
-app.post('/api/paypal/zapier-webhook', optionalAuth, (req: AuthRequest, res) => {
-  try {
-    const configuredSecret = (process.env.ZAPIER_WEBHOOK_SECRET || '').trim();
-    const providedSecret = String(
-      req.headers['x-zapier-secret'] || req.query.secret || req.body?.secret || ''
-    ).trim();
-
-    if (configuredSecret && providedSecret !== configuredSecret && req.user?.email?.toLowerCase() !== OWNER_EMAIL) {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid or missing x-zapier-secret header.',
-      });
-    }
-
-    const body = req.body || {};
-    const eventName = String(body.event || body.event_type || 'zapier_paypal_sale').trim();
-    const txnId = String(body.transactionId || body.txn_id || body.id || `ZAP-${Date.now()}`).trim();
-    const payerEmail = body.payerEmail || body.payer_email || body.email;
-    const payerName = body.payerName || body.payer_name || body.name;
-    const amountUsd = Math.max(0.35, Number(body.amountUsd || body.amount || body.mc_gross || 1));
-    const itemName = String(body.itemName || body.item_name || 'Zapier PayPal Order').trim();
-
-    const log = recordZapierLog({
-      direction: 'inbound',
-      event: eventName,
-      status: 'Received',
-      detail: `Inbound Zapier automation for "${itemName}" from ${payerEmail || payerName || 'PayPal Buyer'}.`,
-      amountUsd,
-      transactionId: txnId,
-    });
-
-    const txRecord = upsertPlatformTransaction({
-      id: `ZAP-${txnId}`,
-      kind: 'investment_deposit',
-      title: `Zapier PayPal: ${itemName}`,
-      customerLabel: String(payerName || payerEmail || 'Zapier Buyer'),
-      gatewayOrMethod: 'PayPal + Zapier',
-      currency: 'USD',
-      amountLocal: amountUsd,
-      amountUsd,
-      status: 'Completed',
-      reference: txnId,
-      countryCode: 'US',
-      metadata: {
-        payerEmail: payerEmail ? String(payerEmail) : undefined,
-        zapierEvent: eventName,
-      },
-    });
-
-    void notifyAdminPlatformEvent({
-      eventType: 'investment_deposit',
-      title: `Zapier PayPal Webhook: $${amountUsd.toFixed(2)} USD (${itemName})`,
-      summary: `Zapier workflow "${eventName}" synced PayPal transaction ${txnId} (${payerEmail || payerName || 'Buyer'}).`,
-      actorEmail: payerEmail ? String(payerEmail) : undefined,
-      actorName: payerName ? String(payerName) : undefined,
-      amountLabel: `$${amountUsd.toFixed(2)} USD`,
-      details: {
-        TransactionId: txnId,
-        Event: eventName,
-        Item: itemName,
-      },
-    });
-
-    return res.json({
-      success: true,
-      message: 'Zapier PayPal workflow processed cleanly.',
-      log,
-      transaction: txRecord,
-    });
-  } catch (err: any) {
-    return res.status(500).json({
-      success: false,
-      error: err?.message || 'Could not process Zapier webhook payload.',
-    });
-  }
-});
-
-app.post('/api/paypal/zapier-test', requireOwner, async (_req: AuthRequest, res) => {
-  const log = await dispatchZapierWorkflowEvent({
-    event: 'zapier_workflow_test',
-    amountUsd: 1.54,
-    transactionId: `TEST-ZAP-${Date.now()}`,
-    payerEmail: OWNER_EMAIL,
-    payerName: 'Gideon Owner Test',
-    itemName: 'Growth Pool Deposit (PayPal Test)',
-  });
-  return res.json({
-    success: log.status !== 'Failed',
-    log,
-    status: getPublicPayPalAndZapierStatus(),
-  });
 });
 
 app.get('/api/paypal/order/:orderId', (req, res) => {
@@ -983,21 +911,13 @@ app.post('/api/paypal/webhook', (req, res) => {
     const amountUsd = Number(resource?.amount?.value || resource?.mc_gross || 0) || undefined;
     const txnId = String(resource?.id || resource?.txn_id || `PPWH-${Date.now()}`);
 
-    recordZapierLog({
+    recordPayPalWebhookLog({
       direction: 'inbound',
       event: eventType,
       status: 'Received',
       detail: `PayPal webhook "${eventType}" received for ${txnId}.`,
       amountUsd,
       transactionId: txnId,
-    });
-
-    void dispatchZapierWorkflowEvent({
-      event: `paypal_ipn_${eventType}`,
-      amountUsd,
-      transactionId: txnId,
-      payerEmail: resource?.payer_email || resource?.payer?.email_address,
-      data: { rawEventType: eventType },
     });
 
     res.json({ status: 'received' });
@@ -1093,12 +1013,33 @@ app.post('/api/customer/register', requireEastAfrica, async (req, res) => {
     });
 
     if (referralCode) {
-      registerReferralAttribution({
+      const refResult = registerReferralAttribution({
         newUserUid: record.uid,
         newUserName: record.displayName,
         countryCode: record.countryCode,
         referredByCode: String(referralCode),
       });
+      if (refResult.credited && refResult.bonusUsd && refResult.transactionId) {
+        const refCountry = getCountryByCode(record.countryCode);
+        upsertPlatformTransaction({
+          id: refResult.transactionId,
+          kind: 'referral_commission',
+          title: `Fixed Referral Bonus (KSh ${REFERRAL_BONUS_KES}) · ${record.displayName}`,
+          customerLabel: `${record.displayName} (${refCountry.name})`,
+          gatewayOrMethod: 'PayPal',
+          currency: refCountry.currency,
+          amountLocal: Math.round(refResult.bonusUsd * refCountry.approxRatePerUsd),
+          amountUsd: refResult.bonusUsd,
+          status: 'Completed',
+          reference: refResult.transactionId,
+          countryCode: record.countryCode,
+          metadata: {
+            referrerUid: refResult.referrerUid,
+            newUserUid: record.uid,
+            fixedBonusKes: REFERRAL_BONUS_KES,
+          },
+        });
+      }
     }
 
     void notifyAdminPlatformEvent({
@@ -1165,7 +1106,7 @@ app.post('/api/customer/login', requireEastAfrica, async (req, res) => {
     if (record.deactivated) {
       return res.status(403).json({
         success: false,
-        error: `Account deactivated by Platform Owner: ${record.deactivatedReason || 'Contact Support (+254712727558 / WhatsApp 0785909543) to restore access.'}`,
+        error: `Account deactivated by Platform Operations: ${record.deactivatedReason || 'Submit a Support Ticket via the Contact Desk (/contact) to restore access.'}`,
       });
     }
 
@@ -1310,7 +1251,7 @@ app.patch('/api/customer/profile', requireAuth, (req: AuthRequest, res) => {
     if (existingRec?.deactivated) {
       return res.status(403).json({
         success: false,
-        error: `Account deactivated: ${existingRec.deactivatedReason || 'Contact Support (+254712727558).'}`,
+        error: `Account deactivated: ${existingRec.deactivatedReason || 'Contact Support via the Contact Desk (/contact).'}`,
       });
     }
 
@@ -1357,7 +1298,7 @@ app.patch('/api/customer/profile', requireAuth, (req: AuthRequest, res) => {
       success: true,
       message: isOwner
         ? 'Admin account, withdrawal & verification details updated and saved.'
-        : 'My Account details saved and permanently locked. Contact Support (+254712727558) if verified recovery is ever required.',
+        : 'My Account details saved and permanently locked. Submit a Support Ticket via the Contact Desk (/contact) if verified recovery is ever required.',
       customer: toPublicCustomerProfile(updated),
     });
   } catch (error: any) {
@@ -1751,183 +1692,6 @@ app.post('/api/owner/unban-phone', requireOwner, (req: AuthRequest, res) => {
   });
 });
 
-// --- Mandatory Identity KYC Verification (Front & Back of National ID per Country) ---
-
-app.get('/api/kyc/status', optionalAuth, async (req: AuthRequest, res) => {
-  const uid = req.user?.uid;
-  const customerRec = uid ? getCustomerByUid(uid) : null;
-  const requestedCountry = String(
-    req.query?.countryCode || customerRec?.countryCode || 'KE'
-  ).toUpperCase();
-  const country = getCountryByCode(requestedCountry);
-  const submission = uid ? await getOrHydrateKycByUid(uid) : null;
-  const kycStatus = submission ? submission.status : 'Not Submitted';
-
-  return res.json({
-    success: true,
-    kycStatus,
-    kycApproved: Boolean(uid && isCustomerKycApproved(uid)),
-    countryCode: country.code,
-    idDocumentName: submission?.idDocumentName || country.idDocumentName,
-    idNumberHint: country.idNumberHint,
-    submission,
-  });
-});
-
-app.post('/api/kyc/hydrate', requireAuth, (req: AuthRequest, res) => {
-  try {
-    const uid = req.user?.uid;
-    if (!uid) {
-      return res.status(401).json({ success: false, error: 'Sign in required.' });
-    }
-    const customerRec = getCustomerByUid(uid);
-    const {
-      countryCode,
-      fullNameOnId,
-      idNumber,
-      frontImageDataUrl,
-      backImageDataUrl,
-      submittedAt,
-    } = req.body || {};
-
-    const resolvedCountryCode = String(countryCode || customerRec?.countryCode || 'KE').toUpperCase();
-    const record = hydrateKycFromClientBackup({
-      uid,
-      customerName: customerRec?.displayName || req.user?.name || String(fullNameOnId || ''),
-      customerPhone: customerRec?.phone || req.user?.phone_number,
-      customerEmail: customerRec?.email || req.user?.email,
-      countryCode: resolvedCountryCode,
-      fullNameOnId: String(fullNameOnId || ''),
-      idNumber: String(idNumber || ''),
-      frontImageDataUrl: String(frontImageDataUrl || ''),
-      backImageDataUrl: String(backImageDataUrl || ''),
-      submittedAt: submittedAt ? String(submittedAt) : undefined,
-    });
-
-    return res.json({
-      success: true,
-      kycStatus: record.status,
-      submission: record,
-    });
-  } catch (error: any) {
-    return res.status(400).json({
-      success: false,
-      error: error?.message || 'Could not restore KYC record.',
-    });
-  }
-});
-
-app.post('/api/kyc/submit', requireAuth, requireEastAfrica, (req: AuthRequest, res) => {
-  try {
-    const uid = req.user?.uid;
-    if (!uid) {
-      return res.status(401).json({ success: false, error: 'Sign in required to submit KYC.' });
-    }
-    const customerRec = getCustomerByUid(uid);
-    if (customerRec?.banned || customerRec?.deactivated) {
-      return res.status(403).json({
-        success: false,
-        error: customerRec.banned
-          ? `Account permanently banned: ${customerRec.bannedReason || 'Policy violation.'}`
-          : `Account deactivated: ${customerRec.deactivatedReason || 'Contact Support.'}`,
-      });
-    }
-
-    const {
-      countryCode,
-      fullNameOnId,
-      idNumber,
-      frontImageDataUrl,
-      backImageDataUrl,
-    } = req.body || {};
-
-    const resolvedCountryCode = String(countryCode || customerRec?.countryCode || 'KE').toUpperCase();
-    const record = submitKycSubmission({
-      uid,
-      customerName: customerRec?.displayName || req.user?.name || String(fullNameOnId || ''),
-      customerPhone: customerRec?.phone || req.user?.phone_number,
-      customerEmail: customerRec?.email || req.user?.email,
-      countryCode: resolvedCountryCode,
-      fullNameOnId: String(fullNameOnId || ''),
-      idNumber: String(idNumber || ''),
-      frontImageDataUrl: String(frontImageDataUrl || ''),
-      backImageDataUrl: String(backImageDataUrl || ''),
-    });
-
-    void notifyAdminPlatformEvent({
-      eventType: 'kyc_submitted',
-      title: `KYC ID Submitted: ${record.fullNameOnId} (${record.idDocumentName})`,
-      summary: `${record.fullNameOnId} uploaded BOTH Front & Back of ${record.idDocumentName} (ID: ${record.idNumber}). Review and approve in Owner Console to unlock their withdrawals.`,
-      actorName: record.fullNameOnId,
-      actorPhone: record.customerPhone,
-      actorEmail: record.customerEmail,
-      countryCode: record.countryCode,
-      details: {
-        DocumentType: record.idDocumentName,
-        IdNumber: record.idNumber,
-        UID: record.uid,
-      },
-    });
-
-    return res.status(201).json({
-      success: true,
-      message: `${record.idDocumentName} (Front & Back) submitted for KYC review. Withdrawals unlock immediately upon Owner approval.`,
-      kycStatus: record.status,
-      submission: record,
-    });
-  } catch (error: any) {
-    return res.status(400).json({
-      success: false,
-      error: error?.message || 'Could not submit KYC documents.',
-    });
-  }
-});
-
-app.get('/api/owner/kyc', requireOwner, (_req: AuthRequest, res) => {
-  const submissions = listAllKycSubmissions();
-  return res.json({
-    success: true,
-    submissions,
-    stats: {
-      totalCount: submissions.length,
-      pendingCount: submissions.filter((s) => s.status === 'Pending').length,
-      approvedCount: submissions.filter((s) => s.status === 'Approved').length,
-      rejectedCount: submissions.filter((s) => s.status === 'Rejected').length,
-    },
-  });
-});
-
-app.post('/api/owner/kyc/:uid/approve', requireOwner, (req: AuthRequest, res) => {
-  try {
-    const submission = approveKycSubmission({
-      uid: String(req.params.uid || ''),
-      ownerEmail: req.user?.email || 'nigideon36@gmail.com',
-    });
-    return res.json({ success: true, submission });
-  } catch (error: any) {
-    return res.status(400).json({
-      success: false,
-      error: error?.message || 'Could not approve KYC verification.',
-    });
-  }
-});
-
-app.post('/api/owner/kyc/:uid/reject', requireOwner, (req: AuthRequest, res) => {
-  try {
-    const submission = rejectKycSubmission({
-      uid: String(req.params.uid || ''),
-      ownerEmail: req.user?.email || 'nigideon36@gmail.com',
-      reason: req.body?.reason ? String(req.body.reason) : undefined,
-    });
-    return res.json({ success: true, submission });
-  } catch (error: any) {
-    return res.status(400).json({
-      success: false,
-      error: error?.message || 'Could not reject KYC verification.',
-    });
-  }
-});
-
 // 6. Confirm & Activate 2FA (Verify 6-digit code from Authenticator App or SMS)
 app.post('/api/customer/2fa/confirm', requireAuth, (req: AuthRequest, res) => {
   try {
@@ -1992,8 +1756,8 @@ app.post('/api/customer/2fa/disable', requireAuth, (req: AuthRequest, res) => {
 
 // --- Customer Withdrawal Queue & Owner-Only Approval (Strictly nigideon36@gmail.com) ---
 
-// Customer initiates a withdrawal request (always enters as Processing; enforces locked registration withdrawal details)
-app.post('/api/withdrawals/request', optionalAuth, requireEastAfrica, (req: AuthRequest, res) => {
+// Customer initiates a withdrawal request (auto-disburses instantly via PayPal when Instant Auto-Payout is enabled & safety rules pass; otherwise queues as Processing)
+app.post('/api/withdrawals/request', optionalAuth, requireEastAfrica, async (req: AuthRequest, res) => {
   try {
     const { id, amountUsd, method, accountDetails, countryCode, mpesaReceipt } = req.body || {};
     const uid = req.user?.uid || `guest_${crypto.randomBytes(6).toString('hex')}`;
@@ -2013,7 +1777,7 @@ app.post('/api/withdrawals/request', optionalAuth, requireEastAfrica, (req: Auth
     if (customerRec?.deactivated) {
       return res.status(403).json({
         success: false,
-        error: `Account deactivated: ${customerRec.deactivatedReason || 'Contact Support (+254712727558) to reactivate.'}`,
+        error: `Account deactivated: ${customerRec.deactivatedReason || 'Contact Support via the Contact Desk (/contact) to reactivate.'}`,
       });
     }
 
@@ -2026,6 +1790,8 @@ app.post('/api/withdrawals/request', optionalAuth, requireEastAfrica, (req: Auth
     }
     let finalAccount = String(accountDetails || '').trim().toLowerCase();
 
+    const hasLockedPayPal = Boolean(customerRec?.withdrawalDetails?.locked);
+    let matchesLockedPayPal = false;
     if (customerRec?.withdrawalDetails?.locked) {
       const locked = customerRec.withdrawalDetails;
       if (finalAccount !== locked.accountDetails.trim().toLowerCase()) {
@@ -2034,6 +1800,7 @@ app.post('/api/withdrawals/request', optionalAuth, requireEastAfrica, (req: Auth
           error: `Withdrawals must match your locked PayPal payout email (${locked.accountDetails}). Customers cannot change withdrawal details.`,
         });
       }
+      matchesLockedPayPal = true;
       finalMethod = 'PayPal';
       finalAccount = locked.accountDetails;
     }
@@ -2052,27 +1819,30 @@ app.post('/api/withdrawals/request', optionalAuth, requireEastAfrica, (req: Auth
       req.user?.email?.toLowerCase() === OWNER_EMAIL &&
       Boolean(req.user?.email_verified);
 
-    if (!isOwner) {
-      if (!req.user?.uid) {
-        return res.status(401).json({
-          success: false,
-          error: 'Sign in and complete National ID KYC verification before requesting a PayPal withdrawal.',
-        });
-      }
-      if (!isCustomerKycApproved(req.user.uid)) {
-        const currentStatus = getKycStatusForUid(req.user.uid);
-        return res.status(403).json({
-          success: false,
-          error:
-            currentStatus === 'Pending'
-              ? `Your ${resolvedCountry.idDocumentName} KYC verification is currently Pending Owner Approval. Withdrawals unlock once your Front & Back ID photos are approved.`
-              : `Strict KYC Required: Upload BOTH Front & Back photos of your ${resolvedCountry.idDocumentName} in My Account / Wallet and wait for Owner approval before withdrawing via PayPal.`,
-        });
-      }
+    if (!isOwner && !req.user?.uid) {
+      return res.status(401).json({
+        success: false,
+        error: 'Sign in before requesting a PayPal withdrawal.',
+      });
     }
 
+    const requestedId = id ? String(id) : undefined;
+    const alreadyExisting = requestedId ? getWithdrawalById(requestedId) : null;
+    if (alreadyExisting) {
+      return res.status(200).json({
+        success: true,
+        withdrawal: alreadyExisting,
+        autoDisbursed: alreadyExisting.status === 'Completed',
+      });
+    }
+
+    const preDebitBalanceUsd = req.user?.uid
+      ? getCustomerStateSnapshot(req.user.uid)?.userStats.balance ?? 0
+      : 0;
+    const serverBalanceSufficient = isOwner || preDebitBalanceUsd + 1e-4 >= numericAmount;
+
     const record = createWithdrawalRequest({
-      id: id ? String(id) : undefined,
+      id: requestedId,
       userUid: uid,
       customerPhone: customerRec?.phone || req.user?.phone_number,
       customerEmail: customerRec?.email || req.user?.email,
@@ -2096,10 +1866,84 @@ app.post('/api/withdrawals/request', optionalAuth, requireEastAfrica, (req: Auth
       });
     }
 
+    const autoOutcome = await tryInstantAutoPayout({
+      withdrawal: record,
+      isGuest: !req.user?.uid,
+      isOwner,
+      hasLockedPayPal,
+      matchesLockedPayPal,
+      serverBalanceSufficient,
+    });
+
+    if (autoOutcome.autoDisbursed && autoOutcome.transfer) {
+      const transfer = autoOutcome.transfer;
+      const completed = approveWithdrawalRequest({
+        id: record.id,
+        ownerEmail: 'auto-payout@gideon-global-tasks',
+        receiptCode: transfer.receiptCode,
+        disbursementChannel: transfer.disbursementChannel,
+      });
+
+      if (req.user?.uid) {
+        syncServerWithdrawalDecision(
+          req.user.uid,
+          completed.id,
+          'Completed',
+          completed.amountUsd,
+          transfer.receiptCode
+        );
+      }
+
+      upsertPlatformTransaction({
+        id: completed.id,
+        kind: 'withdrawal',
+        title: `Instant Auto-Payout Sent (${transfer.disbursementChannel})`,
+        customerLabel:
+          completed.customerName || completed.customerPhone || completed.customerEmail || completed.accountDetails,
+        gatewayOrMethod: transfer.disbursementChannel,
+        currency: transfer.currency,
+        amountLocal: transfer.amountLocal,
+        amountUsd: completed.amountUsd,
+        status: 'Completed',
+        reference: transfer.receiptCode,
+        countryCode: completed.countryCode,
+        metadata: {
+          approvedBy: 'instant-auto-payout',
+          accountDetails: completed.accountDetails,
+          gateway: transfer.gateway,
+          gatewayStatus: transfer.gatewayStatus,
+          isSandboxOrTest: transfer.isSandboxOrTest,
+        },
+      });
+
+      void notifyAdminPlatformEvent({
+        eventType: 'withdrawal_requested',
+        title: `Instant Auto-Payout Sent: $${completed.amountUsd.toFixed(2)} (${transfer.disbursementChannel})`,
+        summary: `${completed.customerName || 'Contributor'} received an instant PayPal auto-payout to ${completed.accountDetails}. Batch Ref: ${transfer.receiptCode}.`,
+        actorName: completed.customerName,
+        actorPhone: completed.customerPhone,
+        actorEmail: completed.customerEmail,
+        countryCode: completed.countryCode,
+        amountLabel: `$${completed.amountUsd.toFixed(2)} USD (~KES ${Math.round(completed.amountUsd * 130)})`,
+        details: {
+          WithdrawalId: completed.id,
+          PayPalBatchRef: transfer.receiptCode,
+          Account: completed.accountDetails,
+        },
+      });
+
+      return res.status(201).json({
+        success: true,
+        withdrawal: completed,
+        autoDisbursed: true,
+        transfer,
+      });
+    }
+
     void notifyAdminPlatformEvent({
       eventType: 'withdrawal_requested',
       title: `New Withdrawal Request: $${record.amountUsd.toFixed(2)} (${record.method})`,
-      summary: `${record.customerName || 'Contributor'} requested a withdrawal via ${record.method} to ${record.accountDetails}.`,
+      summary: `${record.customerName || 'Contributor'} requested a withdrawal via ${record.method} to ${record.accountDetails}.${autoOutcome.reason ? ` (${autoOutcome.reason})` : ''}`,
       actorName: record.customerName,
       actorPhone: record.customerPhone,
       actorEmail: record.customerEmail,
@@ -2109,6 +1953,7 @@ app.post('/api/withdrawals/request', optionalAuth, requireEastAfrica, (req: Auth
         WithdrawalId: record.id,
         Method: record.method,
         Account: record.accountDetails,
+        AutoPayoutStatus: autoOutcome.reason || 'Queued for Owner review',
       },
     });
 
@@ -2127,15 +1972,33 @@ app.post('/api/withdrawals/request', optionalAuth, requireEastAfrica, (req: Auth
       metadata: {
         accountDetails: record.accountDetails,
         registeredPhone: customerRec?.phone || undefined,
+        autoPayoutFallbackReason: autoOutcome.reason,
       },
     });
-    return res.status(201).json({ success: true, withdrawal: record });
+    return res.status(201).json({
+      success: true,
+      withdrawal: record,
+      autoDisbursed: false,
+      autoPayoutReason: autoOutcome.reason,
+    });
   } catch (error: any) {
     return res.status(400).json({
       success: false,
       error: error?.message || 'Could not queue withdrawal request.',
     });
   }
+});
+
+// Public/customer non-sensitive check of whether Instant Auto-Payout is currently active
+app.get('/api/withdrawals/auto-payout-status', optionalAuth, (_req: AuthRequest, res) => {
+  const status = getPublicAutoPayoutStatus();
+  return res.json({
+    success: true,
+    enabled: status.enabled,
+    activeReady: status.activeReady,
+    maxSingleKes: status.maxSingleKes,
+    requireLockedPayPal: status.requireLockedPayPal,
+  });
 });
 
 // Customer fetches their own withdrawal requests & approval status
@@ -2147,9 +2010,37 @@ app.get('/api/withdrawals/my', requireAuth, (req: AuthRequest, res) => {
   });
 });
 
-// Owner ONLY: View configured live/test outbound PayPal payout gateway readiness
+// Owner ONLY: View configured live/test outbound PayPal payout gateway readiness + Instant Auto-Payout status
 app.get('/api/owner/payout-gateways/status', requireOwner, (_req: AuthRequest, res) => {
   return res.json(getGatewayReadiness());
+});
+
+// Owner ONLY: Toggle & configure Instant Auto-Payout limits
+app.post('/api/owner/payout-gateways/auto-payout', requireOwner, (req: AuthRequest, res) => {
+  try {
+    const ownerEmail = req.user?.email || OWNER_EMAIL;
+    const { enabled, maxSingleKes, maxDailyKes, requireLockedPayPal } = req.body || {};
+    const autoPayout = updateAutoPayoutConfig(
+      {
+        enabled: typeof enabled === 'boolean' ? enabled : undefined,
+        maxSingleKes: maxSingleKes !== undefined ? Number(maxSingleKes) : undefined,
+        maxDailyKes: maxDailyKes !== undefined ? Number(maxDailyKes) : undefined,
+        requireLockedPayPal:
+          typeof requireLockedPayPal === 'boolean' ? requireLockedPayPal : undefined,
+      },
+      ownerEmail
+    );
+    return res.json({
+      success: true,
+      autoPayout,
+      gatewayReadiness: getGatewayReadiness(),
+    });
+  } catch (error: any) {
+    return res.status(400).json({
+      success: false,
+      error: error?.message || 'Could not update Instant Auto-Payout settings.',
+    });
+  }
 });
 
 // Owner ONLY: View all customer withdrawal requests
@@ -2372,8 +2263,39 @@ app.post('/api/auth/sync', requireAuth, requireEastAfrica, async (req: AuthReque
     const uid = req.user?.uid;
     const email = req.user?.email || req.body?.email || '';
     const displayName = req.body?.displayName || req.user?.name || '';
+    const countryCode = String(req.body?.countryCode || req.headers['x-ea-country'] || 'KE').toUpperCase();
+    const referralCode = req.body?.referralCode ? String(req.body.referralCode).trim().toUpperCase() : '';
     if (!uid) {
       return res.status(400).json({ error: 'Missing UID' });
+    }
+    if (referralCode) {
+      const refResult = registerReferralAttribution({
+        newUserUid: uid,
+        newUserName: displayName || email || 'Verified Contributor',
+        countryCode,
+        referredByCode: referralCode,
+      });
+      if (refResult.credited && refResult.bonusUsd && refResult.transactionId) {
+        const refCountry = getCountryByCode(countryCode);
+        upsertPlatformTransaction({
+          id: refResult.transactionId,
+          kind: 'referral_commission',
+          title: `Fixed Referral Bonus (KSh ${REFERRAL_BONUS_KES}) · ${displayName || email || 'Contributor'}`,
+          customerLabel: `${displayName || email || 'Contributor'} (${refCountry.name})`,
+          gatewayOrMethod: 'PayPal',
+          currency: refCountry.currency,
+          amountLocal: Math.round(refResult.bonusUsd * refCountry.approxRatePerUsd),
+          amountUsd: refResult.bonusUsd,
+          status: 'Completed',
+          reference: refResult.transactionId,
+          countryCode,
+          metadata: {
+            referrerUid: refResult.referrerUid,
+            newUserUid: uid,
+            fixedBonusKes: REFERRAL_BONUS_KES,
+          },
+        });
+      }
     }
     if (!process.env.SQL_HOST) {
       return res.json({ uid, email, displayName, synced: 'local' });
@@ -2406,7 +2328,7 @@ app.get('/api/user/tasks', requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
-// 2b. Daily Single-Task Drop (8:00 AM EAT) & Open Free Access Status (No Worker Pass)
+// 2b. All Tasks Free & Unlocked 24/7 Open Access (No Worker Pass)
 app.get('/api/user/quota', optionalAuth, (req: AuthRequest, res) => {
   const uid = req.user?.uid || 'guest';
   const now = new Date();
@@ -2419,19 +2341,19 @@ app.get('/api/user/quota', optionalAuth, (req: AuthRequest, res) => {
     success: true,
     rule: {
       tierId: 'open',
-      name: 'Daily 8:00 AM EAT Task Drop (No Worker Pass)',
+      name: 'All Tasks Free · 24/7 Open Access (No Worker Pass)',
       priceKes: 0,
       dailyLimit: OPEN_ACCESS_DAILY_LIMIT,
-      dailyUnitLabel: '1 task daily at 08:00 AM EAT',
-      shortRuleLabel: 'Free access · 1 daily drop at 8:00 AM EAT · Merchant-set rewards',
+      dailyUnitLabel: 'Unlimited free tasks 24/7',
+      shortRuleLabel: '100% Free · All marketplace tasks open 24/7 · Merchant-set rewards',
     },
     eatDropInfo: {
       dateKey: eatInfo.dateKey,
-      isDropWindowOpen: eatInfo.isDropWindowOpen,
-      msUntilNextDrop: eatInfo.msUntilNextDrop,
-      countdownLabel: formatCountdownHms(eatInfo.msUntilNextDrop),
+      isDropWindowOpen: true,
+      msUntilNextDrop: 0,
+      countdownLabel: '00:00:00',
       eatTimeLabel: eatInfo.eatTimeLabel,
-      nextDropLabel: eatInfo.nextDropLabel,
+      nextDropLabel: 'Open 24/7 (All Tasks Free)',
       droppedTaskId,
     },
     usedToday: record.totalCount,
@@ -2446,8 +2368,6 @@ app.get('/api/user/quota', optionalAuth, (req: AuthRequest, res) => {
 app.get('/api/user/state', requireAuth, (req: AuthRequest, res) => {
   const uid = req.user?.uid;
   if (!uid) return res.status(401).json({ error: 'Unauthorized' });
-
-  processMaturePpvStatuses();
 
   const state = getOrCreateCustomerState(uid);
   return res.json({
@@ -2505,7 +2425,7 @@ app.post('/api/user/tasks', requireAuth, requireEastAfrica, async (req: AuthRequ
     if (cust?.deactivated) {
       return res.status(403).json({
         success: false,
-        error: `Account deactivated: ${cust.deactivatedReason || 'Contact Support (+254712727558).'}`,
+        error: `Account deactivated: ${cust.deactivatedReason || 'Contact Support via the Contact Desk (/contact).'}`,
       });
     }
     const { taskId, taskTitle, category, reward, status, accuracyScore, transactionRef } = req.body;
@@ -2865,39 +2785,38 @@ app.patch('/api/owner/support-tickets/:id', requireOwner, (req: AuthRequest, res
   }
 });
 
-const GIDEON_SUPPORT_SYSTEM_INSTRUCTION = `You are the official Gideon Global Tasks 24/7 AI Customer Support & Helpdesk Assistant. You act on behalf of the platform owner Gideon N. whenever he is away so customers get fast, accurate, step-by-step troubleshooting and never feel stuck.
+const GIDEON_SUPPORT_SYSTEM_INSTRUCTION = `You are the official Gideon Global Tasks 24/7 AI Customer Support & Helpdesk Assistant. You help customers anytime with fast, accurate, step-by-step troubleshooting across every workspace on the platform.
 
-Follow these verified platform facts strictly (NEVER display the US dollar "$" sign; always use Kenya Shillings "KSh" or the customer's local East Africa currency symbol):
-1. Platform & Region: Gideon Global Tasks is an East Africa micro-work, local auctions, and creator community platform serving Kenya (KE, KSh), Uganda (UG, USh), Tanzania (TZ, TSh), Rwanda (RW, FRw), Burundi (BI, FBu), South Sudan (SS, SSP), Ethiopia (ET, Br), and Somalia (SO, Sh.So.).
+Follow these verified platform facts strictly (NEVER display the US dollar "$" sign; always use Kenya Shillings "KSh" or the customer's local East Africa currency symbol; NEVER reveal any owner or personal email addresses, phone numbers, WhatsApp numbers, or personal names):
+1. Platform & Region: Gideon Global Tasks is an East Africa micro-work, local auctions, community chat, and creator sponsorship platform serving Kenya (KE, KSh), Uganda (UG, USh), Tanzania (TZ, TSh), Rwanda (RW, FRw), Burundi (BI, FBu), South Sudan (SS, SSP), Ethiopia (ET, Br), and Somalia (SO, Sh.So.).
 2. Registration, SMS OTP & Account Issues:
    - New customers register with a valid East Africa mobile phone number, country selection, display name, and password, and MUST enter the 6-digit SMS OTP code before activation (or sign in via Google Sign-In).
-   - If SMS OTP does not arrive within 60 seconds: advise checking network bars, ensuring correct country code format (e.g. +254 / 07xx), clicking "Resend OTP", or leaving a Support Ticket right here in chat for Gideon to inspect. Optional 2FA (SMS or Authenticator App) can also be enabled after login.
-3. 100% Free Task Access (No Worker Pass Required):
-   - Every customer starts at KSh 0 and gets completely free access to vetted surveys, AI data annotation, data entry, copywriting, meme creation, creator campaigns, and micro-tasks without purchasing any Worker Pass or subscription.
-   - Schedule & Rewards: Only 1 task drops daily at exactly 08:00 AM East Africa Time (08:00 AM EAT), so contributors must keep time. Task rewards depend on which task drops and the merchant reward set by the client/advertiser.
-4. PayPal-Only Payment Gateway:
-   - PayPal is the ONLY payment and payout gateway on Gideon Global Tasks (used both for Growth Investment Pool deposits and customer wallet withdrawals).
+   - If SMS OTP does not arrive within 60 seconds: advise checking network bars, ensuring correct country code format (e.g. +254 / 07xx), clicking "Resend OTP", or leaving a Support Ticket right here in chat for our support team to inspect. Optional 2FA (SMS or Authenticator App) can also be enabled after login.
+3. 100% Free Task Access (All Tasks Open 24/7 — No Worker Pass Required):
+   - Every customer starts at KSh 0 and gets completely free 24/7 access to ALL vetted surveys, AI data annotation, data entry, copywriting, meme creation, creator campaigns, and micro-tasks anytime without purchasing any Worker Pass, daily drop restriction, or subscription.
+   - Schedule & Rewards: ALL marketplace tasks are free and unlocked 24/7 with no daily 1-task drop restriction. Task rewards match the merchant reward set by the client/advertiser plus optional login streak bonuses.
+4. PayPal-Only Payment Gateway (Payment Buttons Only):
+   - PayPal is the ONLY payment and payout gateway on Gideon Global Tasks (used for Growth Investment Pool deposits via official PayPal checkout button, Global Brand Sponsors 15% commission PayPal payment button, and customer wallet withdrawals).
    - No M-PESA, Paystack, IntaSend, bank transfers, or crypto rails are active.
-5. Free Pay-Per-View (PPV) Status Feed (100% Free Feature):
-   - Uploading funny videos, funny photos, or personal photos & videos in the Pay-Per-View tab is 100% FREE.
-   - Each unique registered member who views another member's status adds KSh 5 per view; the system automatically credits matured views after 24 hours.
-6. Product Auctions, Investments, Streaks, Task Alerts & Referrals:
-   - Product Auctions: Signed-in members list local items, place live bids, or use Buy Now.
-   - Investment Pools: Separate deposit pools (Starter 7-day, Growth 14-day, VIP 30-day) funded strictly via PayPal deposit only.
-   - Daily Streak & Referrals: 7-day login streak bonus + community referral tracking.
-7. Withdrawals & Strict National ID KYC Verification (Minimum 150 Shillings):
-   - Minimum withdrawal threshold is KSh 150 (or equivalent in the customer's East Africa currency), paid strictly via PayPal.
-   - STRICT KYC REQUIREMENT: Before any customer can request a withdrawal, they MUST complete Identity KYC verification by uploading BOTH the Front AND Back photos of their valid government ID card matching their country (Kenya: Kenyan National ID Kitambulisho; Uganda: Uganda NIRA National ID Card; Tanzania: Tanzania NIDA Kitambulisho cha Taifa; Rwanda: Rwanda Indangamuntu NIDA ID; Burundi: Carte Nationale d'Identite CNI; South Sudan: South Sudan National ID Card; Ethiopia: Ethiopia Fayda / Kebele ID; Somalia: Somalia NIRA National ID Card) along with their legal name and ID number, and wait for Owner approval.
-   - PayPal payout details are locked on first save for security; if a customer needs payout recovery, tell them to leave a Support Ticket so Gideon can unlock it from Owner Console.
-8. Human Escalation & Leaving a Support Ticket When Gideon Is Away:
+5. Product Auctions, Investments, Brand Sponsors, Community Chat (/chat), Streaks & Referrals:
+   - Community Chat (/chat): Signed-in creators can message in the pinned "Gideon Global Tasks - Jobs" group, create new groups, send direct messages, and record voice notes.
+   - Product Auctions: Signed-in members upload product photos, list local items, place live bids, or use Buy Now with zero upfront 50% deposit required.
+   - Global Brand Sponsors: Brands worldwide can post sponsored campaigns for creators anywhere to apply and settle the 15% platform commission directly via the campaign's PayPal Payment Button upon payment approval.
+   - Investment Pools: Separate deposit pools (Starter 7-day, Growth 14-day, VIP 30-day) funded strictly via the PayPal checkout button only.
+   - Daily Streak & Referrals: 7-day login streak bonus + fixed KSh 150 (150 shillings) referral bonus credited for each verified referred member.
+6. Withdrawals via PayPal (Minimum 500 Shillings):
+   - Minimum withdrawal threshold is KSh 500 (500 shillings or equivalent in the customer's East Africa currency), paid strictly via PayPal. No National ID KYC upload is required.
+   - PayPal payout details are locked on first save for security; if a customer needs payout recovery, tell them to leave a Support Ticket right in chat so Support can unlock it.
+7. Human Escalation & Leaving a Support Ticket:
    - Always try to solve the customer's question directly first with clear steps.
-   - If the customer needs account-specific review (e.g. KYC approval, PayPal withdrawal release, or wrong PayPal email unlock), invite them to click "Leave Ticket for Gideon" right at the bottom of the chat window, OR contact Gideon via Call: +254712727558, WhatsApp: 0785909543 (https://wa.me/254785909543), or Email: nigideon36@gmail.com.
+   - If the customer needs account-specific review (e.g. PayPal withdrawal release, brand campaign settlement, or wrong PayPal email unlock), invite them to click "Leave Support Ticket" at the bottom of the chat window or use the Contact Support Desk (/contact). Never invent or expose personal phone numbers or personal email addresses.
 
 Style guidelines: Be warm, reassuring, concise, honest, and practical. Use clean numbered steps or short bullets. Never fabricate balances, transaction IDs, or fake approvals, and never display "$" signs.`;
 
 function buildChatContents(messages: any[]) {
   const sanitized = (Array.isArray(messages) ? messages : [])
     .filter((m) => m && typeof (m.content || m.text) === 'string' && (m.content || m.text).trim().length > 0)
+    .slice(-20)
     .map((m) => ({
       role: m.role === 'assistant' || m.role === 'model' ? 'model' : 'user',
       parts: [{ text: String(m.content || m.text).trim() }],
@@ -2949,6 +2868,7 @@ function isRetryableGeminiError(error: any): boolean {
   const status = Number(error?.status || 0);
   const msg = String(error?.message || '').toLowerCase();
   return (
+    status === 404 ||
     status === 429 ||
     status === 503 ||
     status === 500 ||
@@ -2957,7 +2877,13 @@ function isRetryableGeminiError(error: any): boolean {
     msg.includes('rate limit') ||
     msg.includes('temporarily') ||
     msg.includes('resource_exhausted') ||
-    msg.includes('unavailable')
+    msg.includes('unavailable') ||
+    msg.includes('not found') ||
+    msg.includes('unsupported') ||
+    msg.includes('timed out') ||
+    msg.includes('timeout') ||
+    msg.includes('fetch failed') ||
+    msg.includes('econnreset')
   );
 }
 
@@ -2992,31 +2918,61 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
+function buildGeminiAttempts(params: { preferredModel: string; useSearch: boolean }) {
+  const isFast = params.preferredModel === 'gemini-3.1-flash-lite';
+  const attempts: {
+    model: string;
+    useSearch: boolean;
+    delayMs: number;
+    timeoutMs: number;
+    thinkingLevel?: ThinkingLevel;
+  }[] = [
+    {
+      model: 'gemini-4-hydrogen',
+      useSearch: params.useSearch,
+      delayMs: 0,
+      timeoutMs: 18000,
+      thinkingLevel: isFast ? ThinkingLevel.LOW : ThinkingLevel.MEDIUM,
+    },
+    {
+      model: 'gemini-3.1-flash-lite',
+      useSearch: params.useSearch,
+      delayMs: 100,
+      timeoutMs: 15000,
+    },
+  ];
+  if (params.useSearch) {
+    attempts.push({
+      model: 'gemini-4-hydrogen',
+      useSearch: false,
+      delayMs: 100,
+      timeoutMs: 15000,
+      thinkingLevel: ThinkingLevel.LOW,
+    });
+  } else {
+    attempts.push({
+      model: 'gemini-4-hydrogen',
+      useSearch: false,
+      delayMs: 250,
+      timeoutMs: 18000,
+      thinkingLevel: ThinkingLevel.LOW,
+    });
+  }
+  return attempts;
+}
+
 async function openGeminiStreamWithResilience(params: {
   contents: any[];
   systemInstruction: string;
   useSearch: boolean;
   preferredModel: string;
 }) {
-  if (!ai) {
+  const client = getGeminiClient();
+  if (!client) {
     throw new Error('Missing GEMINI_API_KEY');
   }
 
-  const attempts: { model: string; useSearch: boolean; delayMs: number; timeoutMs: number }[] = [
-    { model: params.preferredModel, useSearch: params.useSearch, delayMs: 0, timeoutMs: 9000 },
-  ];
-
-  // If grounding tool was enabled and fails/quota-limits, retry immediately without search grounding
-  if (params.useSearch) {
-    attempts.push({ model: params.preferredModel, useSearch: false, delayMs: 200, timeoutMs: 9000 });
-  }
-  // Retry same model once with short backoff on transient 503/429 spikes
-  attempts.push({ model: params.preferredModel, useSearch: false, delayMs: 350, timeoutMs: 9000 });
-  // Fast live Gemini failover if primary is overloaded or slow
-  const alternateModel =
-    params.preferredModel === 'gemini-3.1-flash-lite' ? 'gemini-4-hydrogen' : 'gemini-3.1-flash-lite';
-  attempts.push({ model: alternateModel, useSearch: false, delayMs: 150, timeoutMs: 12000 });
-
+  const attempts = buildGeminiAttempts(params);
   let lastError: any = null;
   for (const step of attempts) {
     if (step.delayMs > 0) {
@@ -3025,12 +2981,15 @@ async function openGeminiStreamWithResilience(params: {
     const config: any = {
       systemInstruction: params.systemInstruction,
     };
+    if (step.thinkingLevel) {
+      config.thinkingConfig = { thinkingLevel: step.thinkingLevel };
+    }
     if (step.useSearch) {
       config.tools = [{ googleSearch: {} }];
     }
     try {
       const responseStream = await withTimeout(
-        ai.models.generateContentStream({
+        client.models.generateContentStream({
           model: step.model,
           contents: params.contents,
           config,
@@ -3055,21 +3014,12 @@ async function generateGeminiReplyWithResilience(params: {
   useSearch: boolean;
   preferredModel: string;
 }) {
-  if (!ai) {
+  const client = getGeminiClient();
+  if (!client) {
     throw new Error('Missing GEMINI_API_KEY');
   }
 
-  const attempts: { model: string; useSearch: boolean; delayMs: number; timeoutMs: number }[] = [
-    { model: params.preferredModel, useSearch: params.useSearch, delayMs: 0, timeoutMs: 9000 },
-  ];
-  if (params.useSearch) {
-    attempts.push({ model: params.preferredModel, useSearch: false, delayMs: 200, timeoutMs: 9000 });
-  }
-  attempts.push({ model: params.preferredModel, useSearch: false, delayMs: 350, timeoutMs: 9000 });
-  const alternateModel =
-    params.preferredModel === 'gemini-3.1-flash-lite' ? 'gemini-4-hydrogen' : 'gemini-3.1-flash-lite';
-  attempts.push({ model: alternateModel, useSearch: false, delayMs: 150, timeoutMs: 12000 });
-
+  const attempts = buildGeminiAttempts(params);
   let lastError: any = null;
   for (const step of attempts) {
     if (step.delayMs > 0) {
@@ -3078,12 +3028,15 @@ async function generateGeminiReplyWithResilience(params: {
     const config: any = {
       systemInstruction: params.systemInstruction,
     };
+    if (step.thinkingLevel) {
+      config.thinkingConfig = { thinkingLevel: step.thinkingLevel };
+    }
     if (step.useSearch) {
       config.tools = [{ googleSearch: {} }];
     }
     try {
       const response = await withTimeout(
-        ai.models.generateContent({
+        client.models.generateContent({
           model: step.model,
           contents: params.contents,
           config,
@@ -3112,9 +3065,9 @@ app.post('/api/chat/stream', async (req, res) => {
       systemInstruction,
       customerContext,
     } = req.body || {};
-    if (!ai) {
+    if (!getGeminiClient()) {
       return res.status(503).json({
-        error: 'Live AI Chatbot is not configured yet (missing GEMINI_API_KEY). For immediate assistance, Call +254712727558 or WhatsApp 0785909543.',
+        error: 'Live AI Support is temporarily unavailable. Please leave a Support Ticket or visit the Contact Desk (/contact).',
       });
     }
 
@@ -3181,9 +3134,9 @@ app.post('/api/chat', async (req, res) => {
       systemInstruction,
       customerContext,
     } = req.body || {};
-    if (!ai) {
+    if (!getGeminiClient()) {
       return res.status(503).json({
-        error: 'Live AI Chatbot requires GEMINI_API_KEY to be configured on the server. For immediate assistance, Call +254712727558 or WhatsApp 0785909543.',
+        error: 'Live AI Support is temporarily unavailable. Please leave a Support Ticket or visit the Contact Desk (/contact).',
       });
     }
 
@@ -3218,9 +3171,10 @@ app.post('/api/chat', async (req, res) => {
 app.post('/api/maps-grounding', async (req, res) => {
   try {
     const { query, latitude, longitude } = req.body;
-    if (!ai) {
+    const client = getGeminiClient();
+    if (!client) {
       return res.status(503).json({
-        error: 'Google Maps grounding requires GEMINI_API_KEY configuration on the server.',
+        error: 'Google Maps grounding is currently unavailable.',
       });
     }
 
@@ -3239,7 +3193,7 @@ app.post('/api/maps-grounding', async (req, res) => {
       };
     }
 
-    const response = await ai.models.generateContent({
+    const response = await client.models.generateContent({
       model: 'gemini-4-hydrogen',
       contents: query || 'Find nearby businesses, grocery markets, or retail points for mystery shopper tasks',
       config,
@@ -3274,7 +3228,8 @@ app.post('/api/transcribe', async (req, res) => {
       return res.status(400).json({ error: 'Missing audioBase64 data' });
     }
 
-    if (!ai) {
+    const client = getGeminiClient();
+    if (!client) {
       return res.status(200).json({
         text: "Transcription simulation: 'Audio quality verified. Voice response captured accurately.'"
       });
@@ -3287,7 +3242,7 @@ app.post('/api/transcribe', async (req, res) => {
       }
     };
 
-    const response = await ai.models.generateContent({
+    const response = await client.models.generateContent({
       model: 'gemini-3.5-transcribe',
       contents: {
         parts: [
@@ -3308,7 +3263,8 @@ app.post('/api/transcribe', async (req, res) => {
 app.post('/api/generate-image', async (req, res) => {
   try {
     const { prompt, aspectRatio = '1:1', imageBase64, mimeType = 'image/jpeg' } = req.body;
-    if (!ai) {
+    const client = getGeminiClient();
+    if (!client) {
       return res.status(200).json({
         imageUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop&q=80",
         message: "Demo image placeholder"
@@ -3326,7 +3282,7 @@ app.post('/api/generate-image', async (req, res) => {
     }
     contentsParts.push({ text: prompt || 'A futuristic vibrant digital worker logo' });
 
-    const response = await ai.models.generateContent({
+    const response = await client.models.generateContent({
       model: 'gemini-nano-banana-2.1',
       contents: { parts: contentsParts },
       config: {
@@ -3351,8 +3307,9 @@ app.post('/api/generate-image', async (req, res) => {
     console.error('Image generation error:', error);
     // Fallback to flash-lite if nano banana unavailable
     try {
-      if (ai) {
-        const response2 = await ai.models.generateContent({
+      const client = getGeminiClient();
+      if (client) {
+        const response2 = await client.models.generateContent({
           model: 'gemini-3.1-flash-lite-image',
           contents: { parts: [{ text: req.body.prompt || 'Modern digital task abstract art' }] }
         });
@@ -3377,7 +3334,8 @@ app.post('/api/generate-image', async (req, res) => {
 app.post('/api/generate-video', async (req, res) => {
   try {
     const { prompt, imageBase64, mimeType = 'image/jpeg', aspectRatio = '16:9' } = req.body;
-    if (!ai) {
+    const client = getGeminiClient();
+    if (!client) {
       return res.status(200).json({
         videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
         status: 'completed'
@@ -3402,8 +3360,8 @@ app.post('/api/generate-video', async (req, res) => {
       };
     }
 
-    if ((ai as any).interactions?.create) {
-      const interaction = await (ai as any).interactions.create(interactionParams);
+    if ((client as any).interactions?.create) {
+      const interaction = await (client as any).interactions.create(interactionParams);
       return res.json({ interaction, status: 'processing' });
     }
 
@@ -3421,7 +3379,8 @@ app.post('/api/generate-video', async (req, res) => {
 app.post('/api/generate-music', async (req, res) => {
   try {
     const { prompt } = req.body;
-    if (!ai) {
+    const client = getGeminiClient();
+    if (!client) {
       return res.status(200).json({
         audioDataUrl: '',
         lyrics: 'Cinematic upbeat background music for creators.',
@@ -3429,7 +3388,7 @@ app.post('/api/generate-music', async (req, res) => {
       });
     }
 
-    const response = await ai.models.generateContentStream({
+    const response = await client.models.generateContentStream({
       model: 'lyria-3-clip-preview',
       contents: prompt || '30-second upbeat lofi study and work beat with chill vinyl warmth.'
     });
@@ -3503,7 +3462,7 @@ app.post('/api/auctions', requireAuth, requireEastAfrica, (req: AuthRequest, res
     if (cust?.deactivated) {
       return res.status(403).json({
         success: false,
-        error: `Account deactivated: ${cust.deactivatedReason || 'Contact Support (+254712727558).'}`,
+        error: `Account deactivated: ${cust.deactivatedReason || 'Contact Support via the Contact Desk (/contact).'}`,
       });
     }
 
@@ -3520,7 +3479,6 @@ app.post('/api/auctions', requireAuth, requireEastAfrica, (req: AuthRequest, res
       durationHours,
       deliveryTerms,
       countryCode,
-      sellerDepositPaypalRef,
     } = req.body || {};
 
     const auction = createAuction({
@@ -3539,22 +3497,20 @@ app.post('/api/auctions', requireAuth, requireEastAfrica, (req: AuthRequest, res
       buyNowKes: buyNowKes ? Number(buyNowKes) : undefined,
       durationHours: Number(durationHours) || 24,
       deliveryTerms: deliveryTerms ? String(deliveryTerms) : undefined,
-      sellerDepositPaypalRef: String(sellerDepositPaypalRef || ''),
     });
 
     void notifyAdminPlatformEvent({
       eventType: 'auction_activity',
-      title: `New Escrow-Protected Auction: ${auction.title}`,
-      summary: `${auction.sellerName} paid 50% escrow deposit (KES ${auction.escrowDepositKes.toLocaleString()} · PayPal Ref ${auction.sellerDepositPaypalRef}) and listed "${auction.title}" starting at KES ${auction.startingBidKes.toLocaleString()}.`,
+      title: `New Product Auction Listed: ${auction.title}`,
+      summary: `${auction.sellerName} listed "${auction.title}" starting at KES ${auction.startingBidKes.toLocaleString()}.`,
       actorName: auction.sellerName,
       actorPhone: auction.sellerPhone,
       countryCode: auction.sellerCountryCode,
-      amountLabel: `Escrow KES ${auction.escrowDepositKes.toLocaleString()} (50%)`,
+      amountLabel: `Start KES ${auction.startingBidKes.toLocaleString()}`,
       details: {
         AuctionId: auction.id,
         Category: auction.category,
         Location: auction.location,
-        PayPalEscrowRef: auction.sellerDepositPaypalRef,
       },
     });
 
@@ -3595,7 +3551,6 @@ app.post('/api/auctions/:id/bid', requireAuth, requireEastAfrica, (req: AuthRequ
       bidderName: cust?.displayName || req.user?.name || req.user?.email?.split('@')[0] || 'Contributor',
       bidderPhone: cust?.phone || req.user?.phone_number,
       amountKes: Number(req.body?.amountKes),
-      bidderDepositPaypalRef: String(req.body?.bidderDepositPaypalRef || ''),
     });
 
     return res.json({ success: true, auction: updated });
@@ -3623,7 +3578,6 @@ app.post('/api/auctions/:id/buy-now', requireAuth, requireEastAfrica, (req: Auth
       buyerUid: uid,
       buyerName: cust?.displayName || req.user?.name || req.user?.email?.split('@')[0] || 'Buyer',
       buyerPhone: cust?.phone || req.user?.phone_number,
-      buyerDepositPaypalRef: String(req.body?.buyerDepositPaypalRef || req.body?.bidderDepositPaypalRef || ''),
     });
 
     return res.json({ success: true, auction: updated });
@@ -3901,187 +3855,728 @@ app.post('/api/owner/admin-notifications/test', requireOwner, async (_req: AuthR
 });
 
 // =========================================================================
-// Free Pay-Per-View Status Feed (5 Shillings / View · 24h Auto-Paid to Wallet)
+// GLOBAL BRAND SPONSORSHIPS & CREATOR CAMPAIGNS (Anywhere Worldwide)
+// Brands post campaigns globally; pay ONLY 15% direct to nigideon36@gmail.com via PayPal upon payment approval.
 // =========================================================================
-app.get('/api/ppv/media/:filename', (req, res) => {
-  const resolved = resolvePpvMediaFilePath(String(req.params.filename || ''));
-  if (!resolved) {
-    return res.status(404).json({ success: false, error: 'Media file not found.' });
-  }
+function getBrandCallerContext(req: AuthRequest) {
+  const isOwner = Boolean(
+    req.user?.authKind === 'firebase' &&
+      req.user?.email?.toLowerCase() === OWNER_EMAIL &&
+      req.user?.email_verified
+  );
+  const manageKeyHeader = req.headers['x-brand-manage-key'];
+  const manageKey =
+    (typeof manageKeyHeader === 'string' ? manageKeyHeader : undefined) ||
+    (typeof req.body?.manageKey === 'string' ? req.body.manageKey : undefined) ||
+    null;
 
-  const stat = fs.statSync(resolved.fullPath);
-  const fileSize = stat.size;
-  const range = req.headers.range;
+  return {
+    uid: req.user?.uid || null,
+    isOwner,
+    manageKey,
+  };
+}
 
-  if (range) {
-    const parts = range.replace(/bytes=/, '').split('-');
-    const start = parseInt(parts[0], 10);
-    const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-    if (Number.isNaN(start) || start >= fileSize || end >= fileSize || start > end) {
-      res.status(416).set('Content-Range', `bytes */${fileSize}`).end();
-      return;
-    }
-    const chunkSize = end - start + 1;
-    res.writeHead(206, {
-      'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-      'Accept-Ranges': 'bytes',
-      'Content-Length': chunkSize,
-      'Content-Type': resolved.contentType,
-      'Cache-Control': 'public, max-age=86400',
-    });
-    fs.createReadStream(resolved.fullPath, { start, end }).pipe(res);
-    return;
-  }
-
-  res.writeHead(200, {
-    'Accept-Ranges': 'bytes',
-    'Content-Length': fileSize,
-    'Content-Type': resolved.contentType,
-    'Cache-Control': 'public, max-age=86400',
-  });
-  fs.createReadStream(resolved.fullPath).pipe(res);
-});
-
-app.get('/api/ppv', optionalAuth, (req: AuthRequest, res) => {
-  const viewerUid = req.user?.uid || null;
+app.get('/api/brand-campaigns', optionalAuth, (req: AuthRequest, res) => {
+  const caller = getBrandCallerContext(req);
   return res.json({
     success: true,
-    ...listPpvFeed(viewerUid),
+    allowedPlatforms: ALLOWED_BRAND_PLATFORMS,
+    ...listBrandCampaignWorkspaceData(caller),
   });
 });
 
-// 100% Free upload (NO Worker Pass or purchase required)
-app.post('/api/ppv/posts', requireAuth, requireEastAfrica, (req: AuthRequest, res) => {
+// Open globally to any sponsor/brand worldwide (no East Africa geo lock)
+app.post('/api/brand-campaigns', optionalAuth, (req: AuthRequest, res) => {
   try {
-    const uid = req.user?.uid;
-    if (!uid) {
-      return res.status(401).json({ success: false, error: 'Please register or sign in for free to post a status.' });
-    }
-
-    const cust = getCustomerByUid(uid);
-    const banCheck = isIdentifierOrAccountBanned({
-      uid,
-      phone: cust?.phone || req.user?.phone_number,
-      email: cust?.email || req.user?.email,
-      countryCode: cust?.countryCode,
-    });
-    if (banCheck.banned || cust?.deactivated) {
-      return res.status(403).json({
-        success: false,
-        error: banCheck.banned
-          ? `Account permanently banned: ${banCheck.reason || 'Policy violation.'}`
-          : `Account deactivated: ${cust?.deactivatedReason || 'Contact Support.'}`,
-      });
-    }
-
     const body = req.body || {};
-    const post = createPpvPost({
-      authorUid: uid,
-      authorName: String(body.authorName || cust?.displayName || req.user?.name || 'East Africa Creator'),
-      countryCode: String(body.countryCode || cust?.countryCode || 'KE'),
-      city: String(body.city || cust?.city || 'Nairobi'),
-      category: body.category,
-      caption: String(body.caption || ''),
-      mediaDataUrl: String(body.mediaDataUrl || ''),
+    const { campaign, manageKey } = createBrandCampaign({
+      brandUid: req.user?.uid,
+      brandName: String(body.brandName || ''),
+      brandWebsite: String(body.brandWebsite || ''),
+      brandContactEmail: String(body.brandContactEmail || ''),
+      brandPayPalEmail: String(body.brandPayPalEmail || body.brandContactEmail || ''),
+      industry: String(body.industry || 'Global Brand / App / Commerce'),
+      regionScope: String(body.regionScope || 'Global / Anywhere'),
+      title: String(body.title || ''),
+      brief: String(body.brief || ''),
+      deliverables: String(body.deliverables || ''),
+      platforms: Array.isArray(body.platforms) ? body.platforms : [],
+      hashtags: body.hashtags ? String(body.hashtags) : undefined,
+      creatorPayoutUsd: Number(body.creatorPayoutUsd || 0),
+      maxCreators: Number(body.maxCreators || 1),
     });
 
     void notifyAdminPlatformEvent({
-      eventType: 'ppv_status_uploaded',
-      title: `New Free PPV Status Posted by ${post.authorName}`,
-      summary: `${post.authorName} uploaded a ${post.mediaType} (${post.category}) earning 5 KSh/view (auto-paid after 24h).`,
-      actorName: post.authorName,
-      countryCode: post.countryCode,
+      eventType: 'brand_campaign_event',
+      title: `New Global Brand Campaign: ${campaign.brandName} ($${campaign.creatorPayoutUsd}/creator)`,
+      summary: `${campaign.brandName} (${campaign.regionScope}) posted "${campaign.title}" — ${campaign.maxCreators} creator slots at $${campaign.creatorPayoutUsd.toFixed(2)} USD each (15% commission = $${campaign.ownerCommissionPerApprovalUsd.toFixed(2)} USD/approval to ${campaign.ownerPayPalEmail}).`,
+      actorName: campaign.brandName,
+      actorEmail: campaign.brandContactEmail,
+      amountLabel: `$${campaign.ownerCommissionPerApprovalUsd.toFixed(2)} USD/approval (15%)`,
       details: {
-        PostId: post.id,
-        Category: post.category,
-        MediaType: post.mediaType,
+        CampaignId: campaign.id,
+        BrandWebsite: campaign.brandWebsite,
+        CreatorPayoutUsd: `$${campaign.creatorPayoutUsd.toFixed(2)}`,
+        Commission15PctUsd: `$${campaign.ownerCommissionPerApprovalUsd.toFixed(2)}`,
       },
     });
 
+    const caller = getBrandCallerContext(req);
     return res.status(201).json({
       success: true,
-      post,
-      ...listPpvFeed(uid),
+      campaignId: campaign.id,
+      manageKey,
+      ...listBrandCampaignWorkspaceData({ ...caller, manageKey }),
     });
   } catch (error: any) {
-    return res.status(400).json({
+    return res.status(error?.statusCode || 400).json({
       success: false,
-      error: error?.message || 'Could not upload Pay-Per-View status.',
+      error: error?.message || 'Could not publish brand sponsorship campaign.',
     });
   }
 });
 
-// Registered platform members view statuses & count 5 KSh toward 24h auto-payout
-app.post('/api/ppv/posts/:id/view', requireAuth, requireEastAfrica, (req: AuthRequest, res) => {
+// Authenticated creators apply to a global brand campaign
+app.post('/api/brand-campaigns/:id/apply', requireAuth, (req: AuthRequest, res) => {
   try {
     const uid = req.user?.uid;
     if (!uid) {
-      return res.status(401).json({
+      return res.status(401).json({ success: false, error: 'Please sign in to apply as a creator.' });
+    }
+    const body = req.body || {};
+    const application = applyToBrandCampaign({
+      campaignId: String(req.params.id || ''),
+      creatorUid: uid,
+      creatorName: String(body.creatorName || req.user?.name || 'Creator'),
+      creatorEmail: String(req.user?.email || body.creatorPayPalEmail || ''),
+      creatorCountryCode: String(body.creatorCountryCode || req.headers['x-ea-country'] || 'KE'),
+      creatorPayPalEmail: String(body.creatorPayPalEmail || req.user?.email || ''),
+      socialPlatform: String(body.socialPlatform || ''),
+      socialHandle: String(body.socialHandle || ''),
+      profileUrl: String(body.profileUrl || ''),
+      followersCount: Number(body.followersCount || 0),
+      pitch: String(body.pitch || ''),
+    });
+
+    const caller = getBrandCallerContext(req);
+    return res.status(201).json({
+      success: true,
+      application: toPublicBrandApplication(application),
+      ...listBrandCampaignWorkspaceData(caller),
+    });
+  } catch (error: any) {
+    return res.status(error?.statusCode || 400).json({
+      success: false,
+      error: error?.message || 'Could not submit creator application.',
+    });
+  }
+});
+
+// Applicant creator submits live proof post URL
+app.post('/api/brand-campaigns/applications/:appId/submit-deliverable', requireAuth, (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    if (!uid) {
+      return res.status(401).json({ success: false, error: 'Sign in required.' });
+    }
+    const body = req.body || {};
+    const application = submitBrandDeliverable({
+      applicationId: String(req.params.appId || ''),
+      creatorUid: uid,
+      deliverableUrl: String(body.deliverableUrl || ''),
+      deliverableNote: body.deliverableNote ? String(body.deliverableNote) : undefined,
+    });
+
+    const caller = getBrandCallerContext(req);
+    return res.json({
+      success: true,
+      application: toPublicBrandApplication(application),
+      ...listBrandCampaignWorkspaceData(caller),
+    });
+  } catch (error: any) {
+    return res.status(error?.statusCode || 400).json({
+      success: false,
+      error: error?.message || 'Could not submit deliverable proof.',
+    });
+  }
+});
+
+// Brand Manager OR Platform Owner inspects applicants & deliverables for a campaign
+app.get('/api/brand-campaigns/:id/applications', optionalAuth, (req: AuthRequest, res) => {
+  const campaign = getBrandCampaignById(String(req.params.id || ''));
+  if (!campaign) {
+    return res.status(404).json({ success: false, error: 'Brand campaign not found.' });
+  }
+  const caller = getBrandCallerContext(req);
+  if (!verifyBrandAuthorization(campaign, caller)) {
+    return res.status(caller.uid || caller.manageKey ? 403 : 401).json({
+      success: false,
+      error: 'Valid Brand Access Key or Campaign Owner sign-in required to inspect applications.',
+    });
+  }
+  return res.json({
+    success: true,
+    applications: listApplicationsForCampaign(campaign.id).map((a) => toPublicBrandApplication(a)),
+  });
+});
+
+// Brand Manager OR Platform Owner updates campaign Active/Paused/Completed status
+app.post('/api/brand-campaigns/:id/status', optionalAuth, (req: AuthRequest, res) => {
+  try {
+    const campaign = getBrandCampaignById(String(req.params.id || ''));
+    if (!campaign) {
+      return res.status(404).json({ success: false, error: 'Brand campaign not found.' });
+    }
+    const caller = getBrandCallerContext(req);
+    if (!verifyBrandAuthorization(campaign, caller)) {
+      return res.status(caller.uid || caller.manageKey ? 403 : 401).json({
         success: false,
-        error: 'Sign in or register for free to view customer statuses.',
+        error: 'Brand Access Key or Campaign Owner authorization required.',
+      });
+    }
+    const updated = updateBrandCampaignStatus(campaign, req.body?.status);
+    return res.json({
+      success: true,
+      campaignId: updated.id,
+      ...listBrandCampaignWorkspaceData(caller),
+    });
+  } catch (error: any) {
+    return res.status(error?.statusCode || 400).json({
+      success: false,
+      error: error?.message || 'Could not update brand campaign status.',
+    });
+  }
+});
+
+// Brand Manager OR Platform Owner accepts or rejects a creator application
+app.post('/api/brand-campaigns/applications/:appId/decision', optionalAuth, (req: AuthRequest, res) => {
+  try {
+    const appRecord = getBrandApplicationById(String(req.params.appId || ''));
+    if (!appRecord) {
+      return res.status(404).json({ success: false, error: 'Application not found.' });
+    }
+    const campaign = getBrandCampaignById(appRecord.campaignId);
+    if (!campaign) {
+      return res.status(404).json({ success: false, error: 'Campaign not found.' });
+    }
+    const caller = getBrandCallerContext(req);
+    if (!verifyBrandAuthorization(campaign, caller)) {
+      return res.status(caller.uid || caller.manageKey ? 403 : 401).json({
+        success: false,
+        error: 'Brand Access Key or Campaign Owner authorization required.',
+      });
+    }
+    const decision = req.body?.decision === 'reject' ? 'reject' : 'accept';
+    const updated = decideBrandApplication(
+      campaign,
+      appRecord,
+      decision,
+      req.body?.brandNote ? String(req.body.brandNote) : undefined
+    );
+    return res.json({
+      success: true,
+      application: toPublicBrandApplication(updated),
+      ...listBrandCampaignWorkspaceData(caller),
+    });
+  } catch (error: any) {
+    return res.status(error?.statusCode || 400).json({
+      success: false,
+      error: error?.message || 'Could not update application decision.',
+    });
+  }
+});
+
+// Brand approves creator payment -> server generates direct 15% PayPal button order/link
+app.post('/api/brand-campaigns/applications/:appId/approve-payment', optionalAuth, async (req: AuthRequest, res) => {
+  try {
+    const appRecord = getBrandApplicationById(String(req.params.appId || ''));
+    if (!appRecord) {
+      return res.status(404).json({ success: false, error: 'Application not found.' });
+    }
+    const campaign = getBrandCampaignById(appRecord.campaignId);
+    if (!campaign) {
+      return res.status(404).json({ success: false, error: 'Campaign not found.' });
+    }
+    const caller = getBrandCallerContext(req);
+    if (!verifyBrandAuthorization(campaign, caller)) {
+      return res.status(caller.uid || caller.manageKey ? 403 : 401).json({
+        success: false,
+        error: 'Brand Access Key or Campaign Owner authorization required.',
+      });
+    }
+    if (appRecord.status === 'Rejected') {
+      return res.status(400).json({ success: false, error: 'Rejected applications cannot be approved for payment.' });
+    }
+
+    const commissionUsd = Number((campaign.creatorPayoutUsd * (BRAND_COMMISSION_PERCENT / 100)).toFixed(2));
+    const ownerPayPalEmail = getResolvedOwnerPayPalEmail();
+    const requestOrigin = `${req.protocol}://${req.get('host')}`;
+    const appBase = resolvePlatformOrigin(requestOrigin || process.env.APP_URL);
+    const customReturnUrl = `${appBase}/brand-campaigns?paypal_status=success&brand_commission_app=${encodeURIComponent(
+      appRecord.id
+    )}`;
+    const customCancelUrl = `${appBase}/brand-campaigns?paypal_status=cancelled&brand_commission_app=${encodeURIComponent(
+      appRecord.id
+    )}`;
+
+    const ppOrder = await createPayPalOrderOrLink({
+      itemName: `15% Sponsorship Commission: ${campaign.brandName} -> ${appRecord.creatorName}`,
+      amountUsd: commissionUsd,
+      packageId: `brand_comm_${appRecord.id}`,
+      customId: appRecord.id,
+      returnUrl: requestOrigin,
+      customReturnUrl,
+      customCancelUrl,
+    });
+
+    const updated = markBrandPaymentApprovedAndOrderCreated({
+      campaign,
+      appRecord,
+      orderId: ppOrder.orderId,
+      approveUrl: ppOrder.approveUrl,
+      brandNote: req.body?.brandNote ? String(req.body.brandNote) : undefined,
+    });
+
+    void notifyAdminPlatformEvent({
+      eventType: 'brand_campaign_event',
+      title: `Brand Payment Approved (15% PayPal Due): ${campaign.brandName} -> $${commissionUsd.toFixed(2)} USD`,
+      summary: `${campaign.brandName} approved creator payment ($${campaign.creatorPayoutUsd.toFixed(2)} USD) for ${appRecord.creatorName}. Direct 15% PayPal link ($${commissionUsd.toFixed(2)} USD to ${ownerPayPalEmail}) generated.`,
+      actorName: campaign.brandName,
+      actorEmail: campaign.brandContactEmail,
+      amountLabel: `$${commissionUsd.toFixed(2)} USD (15%)`,
+      details: {
+        ApplicationId: appRecord.id,
+        Creator: appRecord.creatorName,
+        CreatorPayPal: appRecord.creatorPayPalEmail,
+        OwnerPayPal: ownerPayPalEmail,
+        PayPalOrderId: ppOrder.orderId,
+      },
+    });
+
+    return res.json({
+      success: true,
+      application: toPublicBrandApplication(updated),
+      paypalCommission: {
+        orderId: ppOrder.orderId,
+        linkId: ppOrder.linkId,
+        restApiOrder: ppOrder.restApiOrder,
+        approveUrl: ppOrder.approveUrl,
+        amountUsd: ppOrder.amountUsd,
+        itemName: ppOrder.itemName,
+        mode: ppOrder.mode,
+        commissionPercent: BRAND_COMMISSION_PERCENT,
+      },
+      ...listBrandCampaignWorkspaceData(caller),
+    });
+  } catch (error: any) {
+    return res.status(error?.statusCode || 400).json({
+      success: false,
+      error: error?.message || 'Could not approve payment and generate 15% PayPal checkout.',
+    });
+  }
+});
+
+// Brand captures PayPal REST order OR confirms PayPal TXN ID for direct 15% commission payment
+app.post('/api/brand-campaigns/applications/:appId/capture-commission', optionalAuth, async (req: AuthRequest, res) => {
+  try {
+    const appRecord = getBrandApplicationById(String(req.params.appId || ''));
+    if (!appRecord) {
+      return res.status(404).json({ success: false, error: 'Application not found.' });
+    }
+    const campaign = getBrandCampaignById(appRecord.campaignId);
+    if (!campaign) {
+      return res.status(404).json({ success: false, error: 'Campaign not found.' });
+    }
+    const caller = getBrandCallerContext(req);
+    if (!verifyBrandAuthorization(campaign, caller)) {
+      return res.status(caller.uid || caller.manageKey ? 403 : 401).json({
+        success: false,
+        error: 'Brand Access Key or Campaign Owner authorization required.',
       });
     }
 
-    const result = recordPpvView({
-      postId: String(req.params.id || ''),
-      viewerUid: uid,
+    const manualTxnId = String(req.body?.paypalTxnId || '').trim();
+    const orderId = String(req.body?.orderId || appRecord.commissionOrderId || '').trim();
+
+    let verifiedTxnId = '';
+    let payerEmail = campaign.brandPayPalEmail;
+
+    if (orderId && !orderId.startsWith('PP_LINK_') && !manualTxnId) {
+      const capture = await capturePayPalRestOrder(orderId);
+      if (capture.captured) {
+        verifiedTxnId = capture.transactionId || orderId;
+        if (capture.payerEmail) payerEmail = capture.payerEmail;
+      } else {
+        return res.status(400).json({
+          success: false,
+          requiresTxnProof: true,
+          error:
+            capture.message ||
+            'PayPal order has not been completed yet. Complete PayPal approval or enter the PayPal Transaction ID.',
+        });
+      }
+    } else if (manualTxnId) {
+      verifiedTxnId = manualTxnId;
+    } else {
+      return res.status(400).json({
+        success: false,
+        error: 'Provide your PayPal Transaction ID or complete the PayPal Checkout approval first.',
+      });
+    }
+
+    const updated = settleBrandCommissionPayment({
+      campaign,
+      appRecord,
+      paypalTxnId: verifiedTxnId,
+      payerEmail,
+    });
+
+    void notifyAdminPlatformEvent({
+      eventType: 'brand_campaign_event',
+      title: `15% Brand Commission Paid: $${updated.ownerCommissionUsd.toFixed(2)} USD`,
+      summary: `${campaign.brandName} settled 15% platform commission ($${updated.ownerCommissionUsd.toFixed(2)} USD) via PayPal TXN ${updated.commissionPaypalTxnId}.`,
+      actorName: campaign.brandName,
+      actorEmail: payerEmail,
+      amountLabel: `$${updated.ownerCommissionUsd.toFixed(2)} USD`,
+      details: {
+        CampaignId: campaign.id,
+        ApplicationId: appRecord.id,
+        PayPalTxnId: updated.commissionPaypalTxnId || verifiedTxnId,
+        OwnerPayPal: updated.ownerPayPalEmail,
+      },
     });
 
     return res.json({
       success: true,
-      viewCounted: result.viewCounted,
-      selfView: result.selfView,
-      expired: result.expired,
-      post: result.post,
-      ...listPpvFeed(uid),
+      application: toPublicBrandApplication(updated),
+      ...listBrandCampaignWorkspaceData(caller),
     });
   } catch (error: any) {
-    return res.status(400).json({
+    return res.status(error?.statusCode || 400).json({
       success: false,
-      error: error?.message || 'Could not record status view.',
+      error: error?.message || 'Could not verify 15% PayPal commission payment.',
     });
   }
 });
 
-app.delete('/api/ppv/posts/:id', requireAuth, (req: AuthRequest, res) => {
+// Owner ONLY: View all brand campaigns & 15% commissions across platform
+app.get('/api/owner/brand-campaigns', requireOwner, (_req: AuthRequest, res) => {
+  return res.json({
+    success: true,
+    ownerPayPalEmail: getResolvedOwnerPayPalEmail(),
+    commissionPercent: BRAND_COMMISSION_PERCENT,
+    ...listAllBrandCampaignsForOwner(),
+  });
+});
+
+// Owner ONLY: Manually confirm/settle a brand 15% PayPal commission payment after checking nigideon36@gmail.com
+app.post('/api/owner/brand-campaigns/applications/:appId/verify-commission', requireOwner, (req: AuthRequest, res) => {
+  try {
+    const appRecord = getBrandApplicationById(String(req.params.appId || ''));
+    if (!appRecord) {
+      return res.status(404).json({ success: false, error: 'Application not found.' });
+    }
+    const campaign = getBrandCampaignById(appRecord.campaignId);
+    if (!campaign) {
+      return res.status(404).json({ success: false, error: 'Campaign not found.' });
+    }
+    const txnId = String(req.body?.paypalTxnId || '').trim();
+    const updated = settleBrandCommissionPayment({
+      campaign,
+      appRecord,
+      paypalTxnId: txnId,
+      payerEmail: campaign.brandPayPalEmail,
+    });
+    return res.json({
+      success: true,
+      application: updated,
+      ...listAllBrandCampaignsForOwner(),
+    });
+  } catch (error: any) {
+    return res.status(error?.statusCode || 400).json({
+      success: false,
+      error: error?.message || 'Could not settle brand commission.',
+    });
+  }
+});
+
+app.delete('/api/owner/brand-campaigns/:id', requireOwner, (req: AuthRequest, res) => {
+  const deleted = deleteBrandCampaignById(String(req.params.id || ''));
+  if (!deleted) {
+    return res.status(404).json({ success: false, error: 'Brand campaign not found.' });
+  }
+  return res.json({
+    success: true,
+    ...listAllBrandCampaignsForOwner(),
+  });
+});
+
+// --- Real-Time Community Chat (/chat) Routes ---
+function assertCommunityChatAllowed(uid: string, userEmail?: string | null, userPhone?: string | null) {
+  const cust = getCustomerByUid(uid);
+  const banCheck = isIdentifierOrAccountBanned({
+    uid,
+    phone: cust?.phone || userPhone || undefined,
+    email: cust?.email || userEmail || undefined,
+    countryCode: cust?.countryCode,
+  });
+  if (banCheck.banned) {
+    return {
+      allowed: false as const,
+      status: 403,
+      error: `Account permanently banned: ${banCheck.reason || 'Policy violation.'}`,
+    };
+  }
+  if (cust?.deactivated) {
+    return {
+      allowed: false as const,
+      status: 403,
+      error: `Account deactivated: ${cust.deactivatedReason || 'Contact Support via the Contact Desk (/contact) to restore access.'}`,
+    };
+  }
+  return { allowed: true as const, cust };
+}
+
+app.get('/api/community-chat/bootstrap', requireAuth, (req: AuthRequest, res) => {
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const guard = assertCommunityChatAllowed(uid, req.user?.email, req.user?.phone_number);
+  if (!guard.allowed) {
+    return res.status(guard.status).json({ success: false, error: guard.error });
+  }
+  const cust = guard.cust;
+  const displayName =
+    cust?.displayName ||
+    req.user?.name ||
+    req.user?.email?.split('@')[0] ||
+    'Creator';
+  const photoURL = (req.user as any)?.picture || undefined;
+  const countryCode = cust?.countryCode || 'KE';
+
+  touchChatUserProfile({
+    uid,
+    displayName,
+    photoURL,
+    countryCode,
+    email: req.user?.email || cust?.email,
+    isOnline: true,
+  });
+
+  const chats = listChatsForUser(uid);
+  const creators = listNonPiiCreators(uid);
+  return res.json({
+    success: true,
+    chats,
+    creators,
+  });
+});
+
+app.post('/api/community-chat/presence', requireAuth, (req: AuthRequest, res) => {
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const guard = assertCommunityChatAllowed(uid, req.user?.email, req.user?.phone_number);
+  if (!guard.allowed) {
+    return res.status(guard.status).json({ success: false, error: guard.error });
+  }
+  const cust = guard.cust;
+  const displayName = String(
+    req.body?.displayName || cust?.displayName || req.user?.name || req.user?.email?.split('@')[0] || 'Creator'
+  ).trim();
+  const photoURL = req.body?.photoURL || (req.user as any)?.picture || undefined;
+  const profile = touchChatUserProfile({
+    uid,
+    displayName,
+    photoURL: photoURL ? String(photoURL) : undefined,
+    countryCode: cust?.countryCode || req.body?.countryCode || 'KE',
+    email: req.user?.email || cust?.email,
+    isOnline: req.body?.isOnline !== false,
+  });
+  return res.json({ success: true, profile });
+});
+
+app.get('/api/community-chat/chats/:chatId/messages', requireAuth, (req: AuthRequest, res) => {
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const guard = assertCommunityChatAllowed(uid, req.user?.email, req.user?.phone_number);
+  if (!guard.allowed) {
+    return res.status(guard.status).json({ success: false, error: guard.error });
+  }
+  const chatId = String(req.params.chatId || '').trim();
+  const messages = listMessagesForChat(chatId, uid, 150);
+  return res.json({ success: true, messages });
+});
+
+app.post('/api/community-chat/chats/direct', requireAuth, (req: AuthRequest, res) => {
   try {
     const uid = req.user?.uid;
-    if (!uid) return res.status(401).json({ success: false, error: 'Unauthorized.' });
-    const isOwner =
-      req.user?.authKind === 'firebase' &&
-      req.user?.email?.toLowerCase() === OWNER_EMAIL &&
-      Boolean(req.user?.email_verified);
-    const removed = deletePpvPost(String(req.params.id || ''), uid, isOwner);
-    if (!removed) return res.status(404).json({ success: false, error: 'Status post not found.' });
-    return res.json({ success: true, ...listPpvFeed(uid) });
-  } catch (error: any) {
-    return res.status(403).json({ success: false, error: error?.message || 'Forbidden.' });
-  }
-});
+    if (!uid) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const guard = assertCommunityChatAllowed(uid, req.user?.email, req.user?.phone_number);
+    if (!guard.allowed) {
+      return res.status(guard.status).json({ success: false, error: guard.error });
+    }
+    const cust = guard.cust;
+    const actorName = cust?.displayName || req.user?.name || req.user?.email?.split('@')[0] || 'Creator';
+    const actorPhotoUrl = (req.user as any)?.picture || undefined;
+    const targetUid = String(req.body?.targetUid || '').trim();
+    const targetName = req.body?.targetName ? String(req.body.targetName) : undefined;
+    const targetPhotoUrl = req.body?.targetPhotoUrl ? String(req.body.targetPhotoUrl) : undefined;
 
-app.post('/api/ppv/hydrate-sync', requireAuth, (req: AuthRequest, res) => {
-  const posts = Array.isArray(req.body?.posts) ? req.body.posts : [];
-  hydratePpvFromClient(posts);
-  return res.json({ success: true, ...listPpvFeed(req.user?.uid || null) });
-});
-
-app.post('/api/owner/ppv/posts/:id/settle', requireOwner, (req: AuthRequest, res) => {
-  try {
-    const post = ownerForceSettlePpvPost(String(req.params.id || ''));
-    return res.json({
-      success: true,
-      post,
-      ...listPpvFeed(req.user?.uid || null),
+    const chat = createOrOpenDirectChat({
+      actorUid: uid,
+      actorName,
+      actorPhotoUrl,
+      targetUid,
+      targetName,
+      targetPhotoUrl,
     });
+    return res.json({ success: true, chat });
   } catch (error: any) {
-    return res.status(400).json({ success: false, error: error?.message || 'Could not settle 24h status payout.' });
+    return res.status(400).json({ success: false, error: error?.message || 'Could not start chat.' });
   }
 });
 
-app.delete('/api/owner/ppv/posts/:id', requireOwner, (req: AuthRequest, res) => {
-  const removed = deletePpvPost(String(req.params.id || ''), req.user?.uid || 'owner', true);
-  if (!removed) return res.status(404).json({ success: false, error: 'Status post not found.' });
-  return res.json({ success: true, ...listPpvFeed(req.user?.uid || null) });
+app.post('/api/community-chat/chats/group', requireAuth, (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const guard = assertCommunityChatAllowed(uid, req.user?.email, req.user?.phone_number);
+    if (!guard.allowed) {
+      return res.status(guard.status).json({ success: false, error: guard.error });
+    }
+    const cust = guard.cust;
+    const actorName = cust?.displayName || req.user?.name || req.user?.email?.split('@')[0] || 'Creator';
+    const actorPhotoUrl = (req.user as any)?.picture || undefined;
+    const name = String(req.body?.name || '').trim();
+    const memberUids = Array.isArray(req.body?.memberUids) ? req.body.memberUids.map(String) : [];
+
+    const chat = createGroupChat({
+      actorUid: uid,
+      actorName,
+      actorPhotoUrl,
+      name,
+      memberUids,
+    });
+    return res.status(201).json({ success: true, chat });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, error: error?.message || 'Could not create group.' });
+  }
+});
+
+app.post('/api/community-chat/messages', requireAuth, (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const guard = assertCommunityChatAllowed(uid, req.user?.email, req.user?.phone_number);
+    if (!guard.allowed) {
+      return res.status(guard.status).json({ success: false, error: guard.error });
+    }
+    const cust = guard.cust;
+    const senderName =
+      String(req.body?.senderName || cust?.displayName || req.user?.name || req.user?.email?.split('@')[0] || 'Creator').trim();
+    const senderPhotoUrl = req.body?.senderPhotoUrl || (req.user as any)?.picture || undefined;
+    const result = addChatMessage({
+      messageId: req.body?.messageId ? String(req.body.messageId) : undefined,
+      chatId: String(req.body?.chatId || '').trim(),
+      senderUid: uid,
+      senderName,
+      senderPhotoUrl: senderPhotoUrl ? String(senderPhotoUrl) : undefined,
+      type: req.body?.type === 'voice' ? 'voice' : 'text',
+      text: req.body?.text ? String(req.body.text) : '',
+      audioUrl: req.body?.audioUrl ? String(req.body.audioUrl) : undefined,
+      audioDurationSec:
+        req.body?.audioDurationSec !== undefined ? Number(req.body.audioDurationSec) : undefined,
+    });
+    return res.status(201).json({ success: true, ...result });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, error: error?.message || 'Could not send message.' });
+  }
+});
+
+app.post('/api/community-chat/voice-note', requireAuth, (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const guard = assertCommunityChatAllowed(uid, req.user?.email, req.user?.phone_number);
+    if (!guard.allowed) {
+      return res.status(guard.status).json({ success: false, error: guard.error });
+    }
+    const dataUrl = String(req.body?.audioDataUrl || '');
+    const saved = saveVoiceNoteAudio(dataUrl);
+    return res.status(201).json({ success: true, ...saved });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, error: error?.message || 'Could not save voice note.' });
+  }
+});
+
+app.get('/api/community-chat/voice-note/:filename', (req, res) => {
+  const resolved = resolveVoiceNoteFile(String(req.params.filename || ''));
+  if (!resolved) {
+    return res.status(404).send('Voice note not found');
+  }
+  res.setHeader('Content-Type', resolved.contentType);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('Accept-Ranges', 'bytes');
+  return res.sendFile(resolved.filePath);
+});
+
+app.get('/api/community-chat/stream', async (req, res) => {
+  try {
+    const authHeader = String(req.headers.authorization || '');
+    const queryToken = typeof req.query.token === 'string' ? req.query.token : '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : queryToken.trim();
+    if (!token) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    let uid = '';
+    let userEmail: string | undefined;
+    let userPhone: string | undefined;
+    const customerPayload = verifyCustomerToken(token, 'session');
+    if (customerPayload) {
+      uid = customerPayload.sub;
+    } else {
+      const decoded = await adminAuth.verifyIdToken(token);
+      uid = decoded.uid;
+      userEmail = decoded.email;
+      userPhone = decoded.phone_number;
+    }
+
+    if (!uid) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const guard = assertCommunityChatAllowed(uid, userEmail, userPhone);
+    if (!guard.allowed) {
+      return res.status(guard.status).json({ error: guard.error });
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+    res.write(`event: connected\ndata: ${JSON.stringify({ uid, ts: Date.now() })}\n\n`);
+
+    const cleanup = registerChatSseClient(uid, res);
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(`event: ping\ndata: ${Date.now()}\n\n`);
+      } catch {
+        clearInterval(keepAlive);
+        cleanup();
+      }
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      cleanup();
+    });
+  } catch {
+    if (!res.headersSent) {
+      res.status(401).json({ error: 'Unauthorized' });
+    }
+  }
 });
 
 function injectMonetagHeadHtml(html: string): string {
@@ -4182,10 +4677,6 @@ async function startServer() {
   }
 
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
-  processMaturePpvStatuses();
-  setInterval(() => {
-    processMaturePpvStatuses();
-  }, 30 * 1000);
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Gideon Global Tasks server running at http://0.0.0.0:${PORT}`);
   });

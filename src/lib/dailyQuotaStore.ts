@@ -117,26 +117,6 @@ export function validateAndRecordDailyTaskUsage(params: {
   const current = getUserDailyQuotaRecord(params.userKey, dateKey);
   const rawReward = Math.max(0.01, Number(params.rewardUsd) || 0.25);
 
-  if (!params.isOwner) {
-    if (!eatInfo.isDropWindowOpen) {
-      return {
-        allowed: false,
-        error: `Today's 1 daily task drops at exactly 08:00 AM EAT (in ${formatCountdownHms(eatInfo.msUntilNextDrop)}). Keep time!`,
-        clampedRewardUsd: 0,
-        record: current,
-      };
-    }
-
-    if (current.totalCount >= OPEN_ACCESS_DAILY_LIMIT) {
-      return {
-        allowed: false,
-        error: `Daily limit reached (${current.totalCount}/${OPEN_ACCESS_DAILY_LIMIT} task today). Next task drops tomorrow at 08:00 AM EAT.`,
-        clampedRewardUsd: 0,
-        record: current,
-      };
-    }
-  }
-
   const awardedRewardUsd = +rawReward.toFixed(4);
 
   const updated: DailyUserQuotaRecord = {

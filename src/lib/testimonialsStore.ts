@@ -123,7 +123,7 @@ export function createTestimonial(params: {
   const custRec = params.userUid ? getCustomerByUid(params.userUid) : null;
   if (custRec?.deactivated) {
     throw new TestimonialError(
-      `Account deactivated: ${custRec.deactivatedReason || 'Contact Support (+254712727558) to restore access.'}`,
+      `Account deactivated: ${custRec.deactivatedReason || 'Contact Support via the Contact Desk (/contact) to restore access.'}`,
       403
     );
   }

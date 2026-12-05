@@ -1,5 +1,45 @@
 [
   {
+    "id": "2TG39734VF0769218",
+    "kind": "paypal_checkout",
+    "title": "PayPal Checkout: Gideon Global Tasks Order",
+    "customerLabel": "International Buyer (PayPal)",
+    "gatewayOrMethod": "PayPal (USD)",
+    "currency": "USD",
+    "amountLocal": 5,
+    "amountUsd": 5,
+    "status": "Pending",
+    "reference": "2TG39734VF0769218",
+    "countryCode": "US",
+    "metadata": {
+      "packageId": "custom",
+      "restApiOrder": true,
+      "mode": "live"
+    },
+    "createdAt": "2026-12-05T20:19:31.676Z",
+    "updatedAt": "2026-12-05T20:19:31.676Z"
+  },
+  {
+    "id": "4B126801NL128680J",
+    "kind": "paypal_checkout",
+    "title": "PayPal Checkout: Gideon Global Tasks Order",
+    "customerLabel": "International Buyer (PayPal)",
+    "gatewayOrMethod": "PayPal (USD)",
+    "currency": "USD",
+    "amountLocal": 5,
+    "amountUsd": 5,
+    "status": "Pending",
+    "reference": "4B126801NL128680J",
+    "countryCode": "US",
+    "metadata": {
+      "packageId": "custom",
+      "restApiOrder": true,
+      "mode": "live"
+    },
+    "createdAt": "2026-12-05T20:17:34.025Z",
+    "updatedAt": "2026-12-05T20:17:34.025Z"
+  },
+  {
     "id": "AUC-SALE-AUC-EA-LTH03",
     "kind": "auction_sale",
     "title": "Auction Won: Handcrafted Full-Grain Kenyan Cognac Leather Laptop Backpack",

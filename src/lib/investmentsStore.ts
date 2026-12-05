@@ -36,7 +36,7 @@ export const INVESTMENT_PLANS: InvestmentPlan[] = [
     durationDays: 7,
     returnPct: 12,
     description:
-      'Accessible entry pool starting from KES 50+. Backed by micro-task escrow volume with a 7-day cycle.',
+      'Accessible entry pool starting from KES 50+. Backed by micro-task marketplace volume with a 7-day cycle.',
   },
   {
     id: 'growth-14d',
@@ -226,7 +226,7 @@ export function createInvestmentDeposit(params: {
   const custRec = params.userUid ? getCustomerByUid(params.userUid) : null;
   if (custRec?.deactivated) {
     throw new InvestmentValidationError(
-      `Account deactivated: ${custRec.deactivatedReason || 'Contact Support (+254712727558) to reactivate your account.'}`,
+      `Account deactivated: ${custRec.deactivatedReason || 'Contact Support via the Contact Desk (/contact) to reactivate your account.'}`,
       403
     );
   }

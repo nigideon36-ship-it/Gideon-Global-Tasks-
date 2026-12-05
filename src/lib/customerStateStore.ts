@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { adminDb } from './firebase-admin.ts';
-import { getCountryByCode, convertKesToUsd } from './eastAfrica.ts';
+import { getCountryByCode, convertKesToUsd, REFERRAL_BONUS_KES, REFERRAL_BONUS_USD } from './eastAfrica.ts';
 import type { PayoutRecord, ReferralRecord, ReferralStats, TaskHistoryRecord } from '../types/tasks.ts';
 import { CANONICAL_PLATFORM_ORIGIN, normalizePlatformUrl } from '../utils/platformUrl.ts';
 
@@ -44,14 +44,12 @@ export interface PersistedCustomerState {
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const STATES_FILE = path.join(DATA_DIR, 'customer-states.json');
 const VIP_REFUNDS_FILE = path.join(DATA_DIR, 'vip-bonus-refunds.json');
-const PPV_PAYOUTS_FILE = path.join(DATA_DIR, 'ppv-payouts.json');
 const FIRESTORE_STATES_COLLECTION = 'customer_states';
 
 const statesByUid = new Map<string, PersistedCustomerState>();
 const uidByReferralCode = new Map<string, string>();
 const creditedReferralPassOrders = new Set<string>();
 const creditedVipRefundKeys = new Set<string>();
-const creditedPpvPayoutKeys = new Set<string>();
 
 function createDefaultReferralCode(uid: string): string {
   const shortSuffix = uid.replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase() || 'USER';
@@ -85,7 +83,7 @@ function createDefaultReferralStats(uid: string): ReferralStats {
     passesPurchasedCount: 0,
     totalCommissionEarned: 0,
     pendingCommission: 0,
-    commissionPercentage: 20,
+    commissionPercentage: REFERRAL_BONUS_KES,
     vipTierBonusPercent: 5,
     vipReferralCount: 0,
   };
@@ -201,36 +199,8 @@ function persistVipRefundsToDisk() {
   }
 }
 
-function loadPpvPayoutsFromDisk() {
-  try {
-    if (!fs.existsSync(PPV_PAYOUTS_FILE)) return;
-    const raw = JSON.parse(fs.readFileSync(PPV_PAYOUTS_FILE, 'utf8'));
-    if (Array.isArray(raw)) {
-      for (const key of raw) {
-        if (typeof key === 'string' && key.trim()) {
-          creditedPpvPayoutKeys.add(key.trim());
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('Could not load PPV payouts store:', (err as Error)?.message || err);
-  }
-}
-
-function persistPpvPayoutsToDisk() {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    fs.writeFileSync(PPV_PAYOUTS_FILE, JSON.stringify(Array.from(creditedPpvPayoutKeys), null, 2), 'utf8');
-  } catch (err) {
-    console.warn('Could not persist PPV payouts store:', (err as Error)?.message || err);
-  }
-}
-
 loadStatesFromDisk();
 loadVipRefundsFromDisk();
-loadPpvPayoutsFromDisk();
 
 function dedupePayouts(existing: PayoutRecord[] = [], incoming: PayoutRecord[] = []): PayoutRecord[] {
   const byId = new Map<string, PayoutRecord>();
@@ -379,7 +349,7 @@ export function mergeCustomerStates(
       incRef.totalCommissionEarned || 0
     ).toFixed(4),
     pendingCommission: +Math.max(baseRef.pendingCommission || 0, incRef.pendingCommission || 0).toFixed(4),
-    commissionPercentage: baseRef.commissionPercentage || incRef.commissionPercentage || 20,
+    commissionPercentage: REFERRAL_BONUS_KES,
     vipTierBonusPercent: baseRef.vipTierBonusPercent || incRef.vipTierBonusPercent || 5,
     vipReferralCount: mergedVipReferralCount,
   };
@@ -486,60 +456,6 @@ export function creditCustomerBalanceServer(uid: string, amountUsd: number): Per
   return state;
 }
 
-export function creditPpvEarningsToWallet(params: {
-  uid: string;
-  postId: string;
-  viewsCount: number;
-  amountKes: number;
-  caption?: string;
-}): { credited: boolean; alreadyCredited: boolean; amountUsd: number; amountKes: number; newBalanceUsd: number } {
-  const cleanUid = String(params.uid || '').trim();
-  const cleanPostId = String(params.postId || '').trim();
-  const safeKes = Math.max(0, Math.round(Number(params.amountKes) || 0));
-  const amountUsd = convertKesToUsd(safeKes);
-
-  if (!cleanUid || cleanUid === 'guest' || cleanUid.startsWith('seed-') || !cleanPostId || safeKes <= 0) {
-    return {
-      credited: false,
-      alreadyCredited: false,
-      amountUsd,
-      amountKes: safeKes,
-      newBalanceUsd: 0,
-    };
-  }
-
-  const key = `PPV:${cleanPostId}`;
-  const state = getOrCreateCustomerState(cleanUid);
-
-  if (creditedPpvPayoutKeys.has(key)) {
-    return {
-      credited: false,
-      alreadyCredited: true,
-      amountUsd,
-      amountKes: safeKes,
-      newBalanceUsd: state.userStats.balance,
-    };
-  }
-
-  creditedPpvPayoutKeys.add(key);
-  persistPpvPayoutsToDisk();
-
-  state.userStats.balance = +(state.userStats.balance + amountUsd).toFixed(4);
-  state.userStats.lifetimeEarned = +(state.userStats.lifetimeEarned + amountUsd).toFixed(4);
-  state.updatedAt = new Date().toISOString();
-  indexState(state);
-  persistStatesToDisk();
-  syncStateToFirestore(state);
-
-  return {
-    credited: true,
-    alreadyCredited: false,
-    amountUsd,
-    amountKes: safeKes,
-    newBalanceUsd: state.userStats.balance,
-  };
-}
-
 export function recordServerWithdrawalDebit(uid: string, payout: PayoutRecord): PersistedCustomerState {
   const state = getOrCreateCustomerState(uid);
   const exists = state.userStats.payoutHistory.some((p) => p.id === payout.id);
@@ -586,7 +502,7 @@ export function registerReferralAttribution(params: {
   newUserName?: string;
   countryCode?: string;
   referredByCode?: string;
-}): { referrerUid?: string } {
+}): { referrerUid?: string; credited?: boolean; bonusUsd?: number; bonusKes?: number; transactionId?: string; referrerName?: string } {
   const cleanCode = String(params.referredByCode || '').trim().toUpperCase();
   if (!cleanCode) return {};
   const referrerUid = uidByReferralCode.get(cleanCode);
@@ -602,9 +518,21 @@ export function registerReferralAttribution(params: {
 
   const referrerState = getOrCreateCustomerState(referrerUid);
   const alreadyListed = referrerState.referralHistory.some((r) => r.referredUserUid === params.newUserUid);
+  let credited = false;
+  const bonusUsd = REFERRAL_BONUS_USD;
+  let transactionId: string | undefined;
+
   if (!alreadyListed) {
     const country = getCountryByCode(params.countryCode || 'KE');
+    transactionId = `REF150-${params.newUserUid.slice(-6).toUpperCase()}`;
+    referrerState.userStats.balance = +(referrerState.userStats.balance + bonusUsd).toFixed(4);
+    referrerState.userStats.lifetimeEarned = +(referrerState.userStats.lifetimeEarned + bonusUsd).toFixed(4);
     referrerState.referralStats.totalSignups += 1;
+    referrerState.referralStats.passesPurchasedCount += 1;
+    referrerState.referralStats.totalCommissionEarned = +(
+      referrerState.referralStats.totalCommissionEarned + bonusUsd
+    ).toFixed(4);
+    referrerState.referralStats.commissionPercentage = REFERRAL_BONUS_KES;
     referrerState.referralHistory = [
       {
         id: `ref-${params.newUserUid.slice(-8)}`,
@@ -613,24 +541,25 @@ export function registerReferralAttribution(params: {
         refereeEmailMasked: 'verified-member',
         refereeCountry: country.name,
         dateJoined: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-        passPurchased: 'Joined Free Access',
-        passPrice: 0,
-        commissionRate: 0.2,
-        commissionEarned: 0,
+        passPurchased: `Verified Referral Bonus (Fixed ${REFERRAL_BONUS_KES} Shillings)`,
+        passPrice: bonusUsd,
+        commissionRate: 1,
+        commissionEarned: bonusUsd,
         paymentMethod: 'PayPal',
         status: 'Credited',
-        transactionId: `SIGNUP-${params.newUserUid.slice(-6).toUpperCase()}`,
+        transactionId,
       },
       ...referrerState.referralHistory,
     ];
     referrerState.updatedAt = new Date().toISOString();
     indexState(referrerState);
     syncStateToFirestore(referrerState);
+    credited = true;
   }
 
   persistStatesToDisk();
   syncStateToFirestore(newState);
-  return { referrerUid };
+  return { referrerUid, credited, bonusUsd, bonusKes: REFERRAL_BONUS_KES, transactionId };
 }
 
 export function creditReferrerOnPassApproval(_params: {

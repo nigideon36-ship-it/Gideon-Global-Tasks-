@@ -15,19 +15,6 @@ export type AuctionCategory =
 
 export type AuctionCondition = 'Brand New' | 'Like New' | 'Refurbished' | 'Pre-Owned';
 export type AuctionStatus = 'Live' | 'Sold' | 'Ended' | 'Cancelled' | 'Suspended';
-export type AuctionEscrowStatus =
-  | 'Held in Escrow'
-  | 'Released to Seller'
-  | 'Compensated Buyer'
-  | 'Compensated Seller'
-  | 'Disputed';
-
-export interface AuctionBidderDeposit {
-  amountKes: number;
-  amountUsd: number;
-  paypalRef: string;
-  paidAt: string;
-}
 
 export interface AuctionBid {
   id: string;
@@ -68,22 +55,9 @@ export interface AuctionItem {
   status: AuctionStatus;
   featured?: boolean;
   deliveryTerms: string;
-  escrowDepositPct: number;
-  escrowDepositKes: number;
-  escrowDepositUsd: number;
-  sellerDepositPaypalRef: string;
-  escrowStatus: AuctionEscrowStatus;
-  escrowResolutionNote?: string;
-  bidderDeposits: Record<string, AuctionBidderDeposit>;
   endsAt: string;
   createdAt: string;
   updatedAt: string;
-}
-
-export const AUCTION_ESCROW_DEPOSIT_PCT = 50;
-
-export function computeAuctionEscrowDepositKes(productKes: number): number {
-  return Math.max(25, Math.round((Number(productKes) || 0) * (AUCTION_ESCROW_DEPOSIT_PCT / 100)));
 }
 
 export const AUCTION_CATEGORIES: AuctionCategory[] = [
@@ -157,25 +131,6 @@ function buildInitialSampleAuctions(): AuctionItem[] {
       status: 'Live',
       featured: true,
       deliveryTerms: 'Nairobi same-day boda dropoff or G4S insured parcel East Africa-wide.',
-      escrowDepositPct: AUCTION_ESCROW_DEPOSIT_PCT,
-      escrowDepositKes: computeAuctionEscrowDepositKes(12000),
-      escrowDepositUsd: convertKesToUsd(computeAuctionEscrowDepositKes(12000)),
-      sellerDepositPaypalRef: 'PP-ESC-PHN01-50PCT',
-      escrowStatus: 'Held in Escrow',
-      bidderDeposits: {
-        'seed-bidder-ke-02': {
-          amountKes: computeAuctionEscrowDepositKes(12000),
-          amountUsd: convertKesToUsd(computeAuctionEscrowDepositKes(12000)),
-          paypalRef: 'PP-BID-KE02-50PCT',
-          paidAt: new Date(now - 20 * 60 * 1000).toISOString(),
-        },
-        'seed-bidder-ug-01': {
-          amountKes: computeAuctionEscrowDepositKes(12000),
-          amountUsd: convertKesToUsd(computeAuctionEscrowDepositKes(12000)),
-          paypalRef: 'PP-BID-UG01-50PCT',
-          paidAt: new Date(now - 48 * 60 * 1000).toISOString(),
-        },
-      },
       endsAt: new Date(now + 22 * 60 * 60 * 1000).toISOString(),
       createdAt: created,
       updatedAt: new Date(now - 18 * 60 * 1000).toISOString(),
@@ -217,19 +172,6 @@ function buildInitialSampleAuctions(): AuctionItem[] {
       status: 'Live',
       featured: true,
       deliveryTerms: 'Ships across Kenya, Tanzania & Uganda with 12-month warranty receipt.',
-      escrowDepositPct: AUCTION_ESCROW_DEPOSIT_PCT,
-      escrowDepositKes: computeAuctionEscrowDepositKes(18000),
-      escrowDepositUsd: convertKesToUsd(computeAuctionEscrowDepositKes(18000)),
-      sellerDepositPaypalRef: 'PP-ESC-SOL02-50PCT',
-      escrowStatus: 'Held in Escrow',
-      bidderDeposits: {
-        'seed-bidder-ke-05': {
-          amountKes: computeAuctionEscrowDepositKes(18000),
-          amountUsd: convertKesToUsd(computeAuctionEscrowDepositKes(18000)),
-          paypalRef: 'PP-BID-KE05-50PCT',
-          paidAt: new Date(now - 36 * 60 * 1000).toISOString(),
-        },
-      },
       endsAt: new Date(now + 36 * 60 * 60 * 1000).toISOString(),
       createdAt: created,
       updatedAt: new Date(now - 35 * 60 * 1000).toISOString(),
@@ -271,19 +213,6 @@ function buildInitialSampleAuctions(): AuctionItem[] {
       status: 'Live',
       featured: false,
       deliveryTerms: 'Courier delivery via Wells Fargo or Pickup in Mombasa / Nairobi CBD.',
-      escrowDepositPct: AUCTION_ESCROW_DEPOSIT_PCT,
-      escrowDepositKes: computeAuctionEscrowDepositKes(3500),
-      escrowDepositUsd: convertKesToUsd(computeAuctionEscrowDepositKes(3500)),
-      sellerDepositPaypalRef: 'PP-ESC-LTH03-50PCT',
-      escrowStatus: 'Held in Escrow',
-      bidderDeposits: {
-        'seed-bidder-rw-01': {
-          amountKes: computeAuctionEscrowDepositKes(3500),
-          amountUsd: convertKesToUsd(computeAuctionEscrowDepositKes(3500)),
-          paypalRef: 'PP-BID-RW01-50PCT',
-          paidAt: new Date(now - 52 * 60 * 1000).toISOString(),
-        },
-      },
       endsAt: new Date(now + 14 * 60 * 60 * 1000).toISOString(),
       createdAt: created,
       updatedAt: new Date(now - 50 * 60 * 1000).toISOString(),
@@ -291,18 +220,18 @@ function buildInitialSampleAuctions(): AuctionItem[] {
   ];
 }
 
-function normalizeAuctionEscrowDefaults(item: AuctionItem): AuctionItem {
-  const pct = AUCTION_ESCROW_DEPOSIT_PCT;
-  const depositKes = item.escrowDepositKes || computeAuctionEscrowDepositKes(item.startingBidKes);
-  return {
-    ...item,
-    escrowDepositPct: pct,
-    escrowDepositKes: depositKes,
-    escrowDepositUsd: item.escrowDepositUsd || convertKesToUsd(depositKes),
-    sellerDepositPaypalRef: item.sellerDepositPaypalRef || `PP-ESC-${item.id}`,
-    escrowStatus: item.escrowStatus || 'Held in Escrow',
-    bidderDeposits: item.bidderDeposits || {},
-  };
+function normalizeAuctionItem(raw: any): AuctionItem {
+  const {
+    escrowDepositPct: _pct,
+    escrowDepositKes: _dk,
+    escrowDepositUsd: _du,
+    sellerDepositPaypalRef: _sref,
+    escrowStatus: _es,
+    escrowResolutionNote: _ern,
+    bidderDeposits: _bd,
+    ...rest
+  } = raw || {};
+  return rest as AuctionItem;
 }
 
 function loadAuctionsFromDisk() {
@@ -319,7 +248,7 @@ function loadAuctionsFromDisk() {
     if (Array.isArray(raw)) {
       for (const item of raw) {
         if (item && item.id) {
-          auctionsById.set(item.id, normalizeAuctionEscrowDefaults(item));
+          auctionsById.set(item.id, normalizeAuctionItem(item));
         }
       }
     }
@@ -434,7 +363,6 @@ export function createAuction(params: {
   buyNowKes?: number;
   durationHours: number;
   deliveryTerms?: string;
-  sellerDepositPaypalRef: string;
 }): AuctionItem {
   const title = String(params.title || '').trim().slice(0, 140);
   const description = String(params.description || '').trim().slice(0, 1500);
@@ -457,23 +385,12 @@ export function createAuction(params: {
     throw new Error('Starting bid must be at least 50 Shillings.');
   }
 
-  const sellerDepositRef = String(params.sellerDepositPaypalRef || '').trim().toUpperCase().slice(0, 64);
-  if (sellerDepositRef.length < 6) {
-    const reqDeposit = computeAuctionEscrowDepositKes(startKes);
-    throw new Error(
-      `Trust & Escrow Policy: Sellers must pay the 50% product security deposit (KES ${reqDeposit.toLocaleString()}) via PayPal first and enter the PayPal Transaction/Order ID before publishing real-product auctions.`
-    );
-  }
-
   const incrementKes = Math.max(25, Math.round(Number(params.minIncrementKes) || Math.max(50, Math.round(startKes * 0.05))));
   const rawBuyNow = Number(params.buyNowKes) || 0;
   const buyNowKes = rawBuyNow > startKes ? Math.round(rawBuyNow) : undefined;
   if (rawBuyNow > 0 && rawBuyNow <= startKes) {
     throw new Error('Buy Now price must be higher than the starting bid.');
   }
-
-  const escrowDepositKes = computeAuctionEscrowDepositKes(startKes);
-  const escrowDepositUsd = convertKesToUsd(escrowDepositKes);
 
   const durationHours = Math.min(168, Math.max(1, Number(params.durationHours) || 24));
   const cleanedImages = (Array.isArray(params.imageUrls) ? params.imageUrls : [])
@@ -511,35 +428,10 @@ export function createAuction(params: {
     deliveryTerms:
       String(params.deliveryTerms || '').trim().slice(0, 240) ||
       'Tracked East Africa courier or safe meetup handover.',
-    escrowDepositPct: AUCTION_ESCROW_DEPOSIT_PCT,
-    escrowDepositKes,
-    escrowDepositUsd,
-    sellerDepositPaypalRef: sellerDepositRef,
-    escrowStatus: 'Held in Escrow',
-    bidderDeposits: {},
     endsAt,
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
   };
-
-  upsertPlatformTransaction({
-    id: `ESC-SEL-${item.id}`,
-    kind: 'paypal_checkout',
-    title: `50% Seller Auction Escrow Deposit: ${item.title}`,
-    customerLabel: item.sellerName,
-    gatewayOrMethod: 'PayPal 50% Escrow',
-    currency: 'KES',
-    amountLocal: escrowDepositKes,
-    amountUsd: escrowDepositUsd,
-    status: 'Completed',
-    reference: sellerDepositRef,
-    countryCode: item.sellerCountryCode || 'KE',
-    metadata: {
-      auctionId: item.id,
-      role: 'seller',
-      escrowPct: AUCTION_ESCROW_DEPOSIT_PCT,
-    },
-  });
 
   auctionsById.set(item.id, item);
   persistAuctionsToDisk();
@@ -553,7 +445,6 @@ export function placeAuctionBid(params: {
   bidderName: string;
   bidderPhone?: string;
   amountKes: number;
-  bidderDepositPaypalRef?: string;
 }): AuctionItem {
   const item = getAuctionById(params.auctionId);
   if (!item) {
@@ -572,44 +463,7 @@ export function placeAuctionBid(params: {
     throw new Error(`Minimum next bid is KSh ${minAllowedKes.toLocaleString()}.`);
   }
 
-  item.bidderDeposits = item.bidderDeposits || {};
-  const existingDeposit = item.bidderDeposits[params.bidderUid];
-  const requiredDepositKes = item.escrowDepositKes || computeAuctionEscrowDepositKes(item.startingBidKes);
   const now = new Date();
-
-  if (!existingDeposit) {
-    const cleanRef = String(params.bidderDepositPaypalRef || '').trim().toUpperCase().slice(0, 64);
-    if (cleanRef.length < 6) {
-      throw new Error(
-        `Trust & Escrow Policy: Before bidding on real products, you must pay a 50% security deposit (KES ${requiredDepositKes.toLocaleString()}) via PayPal first to protect both buyer and seller.`
-      );
-    }
-    const depositUsd = convertKesToUsd(requiredDepositKes);
-    item.bidderDeposits[params.bidderUid] = {
-      amountKes: requiredDepositKes,
-      amountUsd: depositUsd,
-      paypalRef: cleanRef,
-      paidAt: now.toISOString(),
-    };
-    upsertPlatformTransaction({
-      id: `ESC-BID-${item.id}-${params.bidderUid.slice(0, 8)}`,
-      kind: 'paypal_checkout',
-      title: `50% Bidder Escrow Deposit: ${item.title}`,
-      customerLabel: String(params.bidderName || 'Bidder').trim().slice(0, 80),
-      gatewayOrMethod: 'PayPal 50% Escrow',
-      currency: 'KES',
-      amountLocal: requiredDepositKes,
-      amountUsd: depositUsd,
-      status: 'Completed',
-      reference: cleanRef,
-      countryCode: item.sellerCountryCode || 'KE',
-      metadata: {
-        auctionId: item.id,
-        role: 'buyer',
-        escrowPct: AUCTION_ESCROW_DEPOSIT_PCT,
-      },
-    });
-  }
 
   const bidRecord: AuctionBid = {
     id: `BID-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
@@ -647,7 +501,6 @@ export function buyNowAuction(params: {
   buyerUid: string;
   buyerName: string;
   buyerPhone?: string;
-  buyerDepositPaypalRef?: string;
 }): AuctionItem {
   const item = getAuctionById(params.auctionId);
   if (!item) {
@@ -664,42 +517,6 @@ export function buyNowAuction(params: {
   }
 
   const now = new Date().toISOString();
-  item.bidderDeposits = item.bidderDeposits || {};
-  const existingDeposit = item.bidderDeposits[params.buyerUid];
-  const requiredBuyNowDepositKes = computeAuctionEscrowDepositKes(item.buyNowKes);
-  if (!existingDeposit) {
-    const cleanRef = String(params.buyerDepositPaypalRef || '').trim().toUpperCase().slice(0, 64);
-    if (cleanRef.length < 6) {
-      throw new Error(
-        `Trust & Escrow Policy: Please complete the mandatory 50% product security deposit (KES ${requiredBuyNowDepositKes.toLocaleString()}) via PayPal before Instant Buy Now.`
-      );
-    }
-    const depositUsd = convertKesToUsd(requiredBuyNowDepositKes);
-    item.bidderDeposits[params.buyerUid] = {
-      amountKes: requiredBuyNowDepositKes,
-      amountUsd: depositUsd,
-      paypalRef: cleanRef,
-      paidAt: now,
-    };
-    upsertPlatformTransaction({
-      id: `ESC-BUY-${item.id}-${params.buyerUid.slice(0, 8)}`,
-      kind: 'paypal_checkout',
-      title: `50% Buy Now Escrow Deposit: ${item.title}`,
-      customerLabel: String(params.buyerName || 'Buyer').trim().slice(0, 80),
-      gatewayOrMethod: 'PayPal 50% Escrow',
-      currency: 'KES',
-      amountLocal: requiredBuyNowDepositKes,
-      amountUsd: depositUsd,
-      status: 'Completed',
-      reference: cleanRef,
-      countryCode: item.sellerCountryCode || 'KE',
-      metadata: {
-        auctionId: item.id,
-        role: 'buyer_buy_now',
-        escrowPct: AUCTION_ESCROW_DEPOSIT_PCT,
-      },
-    });
-  }
 
   const bidRecord: AuctionBid = {
     id: `BUY-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
@@ -728,7 +545,7 @@ export function buyNowAuction(params: {
     kind: 'auction_sale',
     title: `Buy Now Auction: ${item.title}`,
     customerLabel: `${bidRecord.bidderName} (from ${item.sellerName})`,
-    gatewayOrMethod: 'PayPal 50% Escrow + Settlement',
+    gatewayOrMethod: 'Direct Auction Settlement',
     currency: 'KES',
     amountLocal: item.currentBidKes,
     amountUsd: item.currentBidUsd,
@@ -797,8 +614,6 @@ export function ownerUpdateAuction(
     category: AuctionCategory;
     condition: AuctionCondition;
     status: AuctionStatus;
-    escrowStatus: AuctionEscrowStatus;
-    escrowResolutionNote: string;
     featured: boolean;
     startingBidKes: number;
     minIncrementKes: number;
@@ -826,25 +641,12 @@ export function ownerUpdateAuction(
   if (updates.status && ['Live', 'Sold', 'Ended', 'Cancelled', 'Suspended'].includes(updates.status)) {
     item.status = updates.status;
   }
-  if (
-    updates.escrowStatus &&
-    ['Held in Escrow', 'Released to Seller', 'Compensated Buyer', 'Compensated Seller', 'Disputed'].includes(
-      updates.escrowStatus
-    )
-  ) {
-    item.escrowStatus = updates.escrowStatus;
-  }
-  if (typeof updates.escrowResolutionNote === 'string') {
-    item.escrowResolutionNote = updates.escrowResolutionNote.trim().slice(0, 300);
-  }
   if (typeof updates.featured === 'boolean') {
     item.featured = updates.featured;
   }
   if (typeof updates.startingBidKes === 'number' && updates.startingBidKes >= 50) {
     item.startingBidKes = Math.round(updates.startingBidKes);
     item.startingBidUsd = convertKesToUsd(item.startingBidKes);
-    item.escrowDepositKes = computeAuctionEscrowDepositKes(item.startingBidKes);
-    item.escrowDepositUsd = convertKesToUsd(item.escrowDepositKes);
     if (item.bidCount === 0) {
       item.currentBidKes = item.startingBidKes;
       item.currentBidUsd = item.startingBidUsd;
@@ -890,7 +692,7 @@ export function deleteAuction(id: string, actorUid: string, isOwner: boolean): b
 
 export function hydrateAuctionFromClient(incoming: AuctionItem): void {
   if (!incoming || !incoming.id || !incoming.title) return;
-  const normalized = normalizeAuctionEscrowDefaults(incoming);
+  const normalized = normalizeAuctionItem(incoming);
   const existing = auctionsById.get(normalized.id);
   if (!existing || (normalized.bidCount || 0) > existing.bidCount || (normalized.updatedAt || '') > existing.updatedAt) {
     auctionsById.set(normalized.id, normalized);

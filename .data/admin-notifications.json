@@ -5,25 +5,52 @@
   "events": {
     "new_registration": true,
     "high_reward_task": true,
-    "pass_proof_submitted": true,
     "withdrawal_requested": true,
     "investment_deposit": true,
     "support_ticket": true,
+    "auction_activity": true,
+    "brand_campaign_event": true,
+    "kyc_submitted": true,
     "ppv_status_uploaded": true,
-    "auction_activity": true
+    "pass_proof_submitted": true
   },
   "logs": [
     {
-      "id": "ADM-D04677FF",
-      "eventType": "pass_proof_submitted",
-      "title": "Zapier PayPal Webhook: $2.00 USD (SMOKE_TEST_ZAP)",
-      "summary": "Zapier workflow \"smoke_test_zapier\" synced PayPal transaction SMOKE_ZAP_001 (Buyer).",
+      "id": "ADM-E5D5FBD2",
+      "eventType": "new_registration",
+      "title": "New Customer Registered: Verify Member",
+      "summary": "Verify Member (KE) completed SMS-verified registration on Gideon Global Tasks.",
       "recipientMasked": "nig***@gmail.com",
       "deliveryStatus": "Queued",
       "deliveryNote": "SMTP credentials (SMTP_HOST, SMTP_USER, SMTP_PASS) not set in environment — logged in Owner Console.",
-      "amountLabel": "$2.00 USD",
+      "actorLabel": "Verify Member · +254740120740 · verify_1796501981757@example.com",
       "source": "server-event",
-      "createdAt": "2026-11-20T13:53:50.909Z"
+      "createdAt": "2026-12-05T20:19:42.020Z"
+    },
+    {
+      "id": "ADM-F72EFA37",
+      "eventType": "new_registration",
+      "title": "New Customer Registered: Verify Member",
+      "summary": "Verify Member (KE) completed SMS-verified registration on Gideon Global Tasks.",
+      "recipientMasked": "nig***@gmail.com",
+      "deliveryStatus": "Queued",
+      "deliveryNote": "SMTP credentials (SMTP_HOST, SMTP_USER, SMTP_PASS) not set in environment — logged in Owner Console.",
+      "actorLabel": "Verify Member · +254763453747 · verify_1796501896640@example.com",
+      "source": "server-event",
+      "createdAt": "2026-12-05T20:18:16.965Z"
+    },
+    {
+      "id": "ADM-9B704414",
+      "eventType": "brand_campaign_event",
+      "title": "New Global Brand Campaign: Verify Brand Test ($100/creator)",
+      "summary": "Verify Brand Test (Global / Anywhere) posted \"Global Creator Video Review Test\" — 5 creator slots at $100.00 USD each (15% commission = $15.00 USD/approval to nigideon36@gmail.com).",
+      "recipientMasked": "nig***@gmail.com",
+      "deliveryStatus": "Queued",
+      "deliveryNote": "SMTP credentials (SMTP_HOST, SMTP_USER, SMTP_PASS) not set in environment — logged in Owner Console.",
+      "actorLabel": "Verify Brand Test · brand@example.com",
+      "amountLabel": "$15.00 USD/approval (15%)",
+      "source": "server-event",
+      "createdAt": "2026-12-02T09:31:37.567Z"
     },
     {
       "id": "ADM-07999A1C",

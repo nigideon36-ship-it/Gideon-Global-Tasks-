@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTasks } from '../context/TaskContext';
 import { useRegion } from '../context/RegionContext';
-import { formatCurrencyFromKes } from '../lib/eastAfrica';
+import { formatCurrencyFromKes, WITHDRAWAL_THRESHOLD_KES } from '../lib/eastAfrica';
 import {
   getEditorialGuides,
   GuideArticle,
@@ -99,7 +99,7 @@ export const GuidesView: React.FC = () => {
           Practical Handbooks for East African Contributors, Sellers &amp; Creators
         </h1>
         <p className="text-sm text-slate-600 leading-relaxed max-w-2xl">
-          Every guide below is written and maintained by our Nairobi operations desk from real review queues—covering street-scene image labeling, survey quality filters, thermal receipt math, PayPal settlement thresholds &amp; National ID KYC, 50% PayPal escrow auctions, and free Pay-Per-View 24-hour status payouts.
+          Every guide below is written and maintained by our Nairobi operations desk from real review queues—covering street-scene image labeling, survey quality filters, thermal receipt math, PayPal settlement thresholds, and safe peer trading in local product auctions.
         </p>
 
         {/* Functional Category Filter Tabs */}
@@ -135,7 +135,7 @@ export const GuidesView: React.FC = () => {
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            PayPal, KYC &amp; Payouts
+            PayPal &amp; Payouts
           </button>
           <button
             type="button"
@@ -146,7 +146,7 @@ export const GuidesView: React.FC = () => {
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            Auctions &amp; Pay-Per-View
+            Auctions &amp; Commerce
           </button>
         </div>
       </header>
@@ -191,17 +191,17 @@ export const GuidesView: React.FC = () => {
 
           <div className="p-5 bg-slate-900 text-white rounded-2xl space-y-3 mt-4">
             <h3 className="font-bold text-xs text-white">
-              8:00 AM EAT Daily Drop &amp; PayPal KYC
+              Free 24/7 Tasks &amp; PayPal Payouts
             </h3>
             <p className="text-[11px] text-slate-300 leading-relaxed">
-              Every contributor gets 100% free access (zero Worker Pass required) with 1 vetted task dropped daily at 08:00 AM EAT. Complete your {selectedCountry.idDocumentName} Front &amp; Back KYC to unlock PayPal withdrawals from {formatCurrencyFromKes(150, selectedCountry)}.
+              Every contributor gets 100% free access (zero Worker Pass required) with all marketplace tasks unlocked 24/7 and zero daily task limit. Unlock PayPal withdrawals once you reach {formatCurrencyFromKes(WITHDRAWAL_THRESHOLD_KES, selectedCountry)}.
             </p>
             <button
               type="button"
               onClick={() => setActiveTab('dashboard')}
               className="w-full py-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-lg text-xs transition-colors cursor-pointer"
             >
-              Open Dashboard &amp; KYC
+              Open Customer Dashboard
             </button>
           </div>
         </aside>
@@ -323,10 +323,10 @@ export const GuidesView: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('pay-per-view')}
+                  onClick={() => setActiveTab('brand-campaigns')}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold transition-colors cursor-pointer"
                 >
-                  Open Pay-Per-View (Free)
+                  Explore Brand Sponsors
                 </button>
                 <button
                   type="button"

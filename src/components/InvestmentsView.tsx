@@ -117,7 +117,6 @@ export const InvestmentsView: React.FC = () => {
   const [paymentReference, setPaymentReference] = useState<string>('');
   const [paypalLinkData, setPaypalLinkData] = useState<{
     checkoutUrl: string;
-    payPalMeUrl: string;
     amountUsd: number;
   } | null>(null);
   const [generatingPaypal, setGeneratingPaypal] = useState(false);
@@ -212,7 +211,6 @@ export const InvestmentsView: React.FC = () => {
       }
       setPaypalLinkData({
         checkoutUrl: String(data.link.checkoutUrl),
-        payPalMeUrl: String(data.link.payPalMeUrl),
         amountUsd: Number(data.link.amountUsd),
       });
     } catch (err: any) {
@@ -236,7 +234,7 @@ export const InvestmentsView: React.FC = () => {
 
     if (customerProfile?.deactivated) {
       setErrorMsg(
-        `Account temporarily deactivated: ${customerProfile.deactivatedReason || 'Contact Support (+254712727558).'}`
+        `Account temporarily deactivated: ${customerProfile.deactivatedReason || 'Please contact the Support Desk.'}`
       );
       return;
     }
@@ -357,7 +355,7 @@ export const InvestmentsView: React.FC = () => {
               Strict Rule: External PayPal Deposit Only (KES 50+) — Wallet Balance Blocked
             </div>
             <p>
-              All investments must be funded strictly by <strong>fresh PayPal deposit</strong>. Task earnings in your Wallet ({formatCurrencyFromUsd(userStats.balance, selectedCountry)}) can only be withdrawn via PayPal once KYC is approved and <strong>cannot</strong> be used to invest.
+              All investments must be funded strictly by <strong>fresh PayPal deposit</strong>. Task earnings in your Wallet ({formatCurrencyFromUsd(userStats.balance, selectedCountry)}) can only be withdrawn directly via PayPal and <strong>cannot</strong> be used to invest.
             </p>
           </div>
         </div>
@@ -528,7 +526,7 @@ export const InvestmentsView: React.FC = () => {
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900 focus:border-emerald-600 outline-hidden"
             />
             <p className="text-[11px] text-slate-500 mt-1.5">
-              Deposits are audited by Owner (<code className="font-mono">nigideon36@gmail.com</code>) &amp; settled to your PayPal email on maturity.
+              Deposits are audited by the Platform Team &amp; settled to your PayPal email on maturity.
             </p>
           </div>
         </div>
@@ -542,7 +540,7 @@ export const InvestmentsView: React.FC = () => {
                 <span>PayPal Deposit (~${Math.max(0.5, Number((parsedKes / 130).toFixed(2))).toFixed(2)} USD)</span>
               </div>
               <p className="text-[11px] text-sky-900">
-                PayPal is the exclusive deposit &amp; payout gateway on Gideon Global Tasks. Click to generate a PayPal link, pay safely, and paste your Transaction ID below.
+                PayPal is the exclusive deposit &amp; payout gateway on Gideon Global Tasks. Click below to open the PayPal payment button, complete checkout, and paste your Transaction ID.
               </p>
             </div>
             <button
@@ -552,7 +550,7 @@ export const InvestmentsView: React.FC = () => {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
             >
               <Zap className="w-3.5 h-3.5" />
-              <span>{generatingPaypal ? 'Generating...' : 'Generate PayPal Checkout Link'}</span>
+              <span>{generatingPaypal ? 'Generating...' : 'Prepare PayPal Payment Button'}</span>
             </button>
           </div>
 
@@ -566,18 +564,9 @@ export const InvestmentsView: React.FC = () => {
                   href={paypalLinkData.checkoutUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0070ba] hover:bg-[#005ea6] text-white font-bold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0070ba] hover:bg-[#005ea6] text-white font-bold shadow-xs"
                 >
-                  <span>Open PayPal Checkout</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-                <a
-                  href={paypalLinkData.payPalMeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 border border-sky-300 text-sky-900 font-bold"
-                >
-                  <span>PayPal.Me</span>
+                  <span>Pay ${paypalLinkData.amountUsd.toFixed(2)} with PayPal</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>

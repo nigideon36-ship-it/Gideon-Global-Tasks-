@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { useRegion } from '../context/RegionContext';
 import { getTodayDateKey } from '../lib/taskEligibility';
 import {
+  REFERRAL_BONUS_KES,
+  WITHDRAWAL_THRESHOLD_KES,
   WITHDRAWAL_THRESHOLD_USD,
   meetsWithdrawalThreshold,
   convertUsdToLocal,
@@ -11,7 +13,6 @@ import {
   formatCurrencyFromKes,
 } from '../lib/eastAfrica';
 import { WithdrawalEligibilityGate } from './WithdrawalEligibilityGate';
-import { KycVerificationPanel } from './KycVerificationPanel';
 import { type AuctionItem, resolveAuctionImageUrl } from './AuctionsView';
 import {
   LayoutDashboard,
@@ -45,7 +46,7 @@ type DashboardSubTab =
   | 'auctions'
   | 'analytics'
   | 'referrals'
-  | 'account-kyc';
+  | 'account';
 
 interface ServerWithdrawalItem {
   id: string;
@@ -55,6 +56,7 @@ interface ServerWithdrawalItem {
   method: string;
   accountDetails: string;
   status: 'Processing' | 'Completed' | 'Rejected';
+  mpesaReceipt?: string;
   gatewayReceipt?: string;
   gatewayProvider?: string;
   gatewayMode?: string;
@@ -93,8 +95,6 @@ export const CustomerDashboard: React.FC = () => {
     referralStats,
     updateReferralCode,
     dailyQuotaStatus,
-    kycStatus,
-    refreshKycStatus,
     setActiveTab,
     setWalletOpen,
     setStreakModalOpen,
@@ -213,7 +213,6 @@ export const CustomerDashboard: React.FC = () => {
       loadServerWithdrawals(),
       loadInvestmentsSummary(),
       loadAuctionsSummary(),
-      refreshKycStatus(),
     ]);
     setRefreshingData(false);
   };
@@ -517,7 +516,7 @@ export const CustomerDashboard: React.FC = () => {
     { id: 'auctions', label: `Auctions (${myUploadedAuctions.length + myBidAuctions.length})` },
     { id: 'analytics', label: 'Analytics' },
     { id: 'referrals', label: `Referrals (${referralHistory.length})` },
-    { id: 'account-kyc', label: `Account & KYC (${kycStatus})` },
+    { id: 'account', label: 'Account & Rules' },
   ];
 
   return (
@@ -535,7 +534,7 @@ export const CustomerDashboard: React.FC = () => {
             <span aria-hidden="true">·</span>
             <span className="font-mono">{selectedCountry.name} ({selectedCountry.currency})</span>
             <span aria-hidden="true">·</span>
-            <span>100% Free Access · KYC: {kycStatus}</span>
+            <span>100% Free Access · PayPal Payouts</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
             Contributor Activity &amp; Earnings Hub
@@ -615,7 +614,7 @@ export const CustomerDashboard: React.FC = () => {
         <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/70 text-slate-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <strong className="font-bold text-slate-900">Sign in to sync your cloud ledger &amp; PayPal withdrawals across devices.</strong>{' '}
-            Tasks are 100% free with no Worker Pass needed; verified customers complete National ID KYC to unlock PayPal withdrawals from {thresholdFormatted}.
+            Tasks are 100% free with no Worker Pass needed, and PayPal withdrawals open from {thresholdFormatted}.
           </div>
           <button
             type="button"
@@ -676,23 +675,23 @@ export const CustomerDashboard: React.FC = () => {
         </div>
 
         <div className="p-4 rounded-xl border border-slate-200 bg-white">
-          <div className="text-xs font-medium text-slate-500">Today&apos;s Tier Quota</div>
+          <div className="text-xs font-medium text-slate-500">Marketplace Tasks</div>
           <div className="mt-1 flex items-baseline justify-between gap-2">
             <span className="text-2xl font-extrabold font-mono tabular-nums text-slate-900">
-              {dailyQuotaStatus.usedToday} / {dailyQuotaStatus.rule.dailyLimit}
+              {dailyQuotaStatus.usedToday} Done
             </span>
-            <span className="text-xs font-mono tabular-nums text-brand-700 font-semibold">
-              8:00 AM EAT Drop
+            <span className="text-xs font-mono tabular-nums text-emerald-700 font-semibold">
+              Open 24/7
             </span>
           </div>
           <div className="mt-2.5 text-[11px] text-slate-500 flex items-center justify-between">
-            <span>{dailyQuotaStatus.rule.dailyUnitLabel}</span>
-            <span className="font-mono tabular-nums font-semibold text-slate-700">
-              {dailyQuotaStatus.remainingToday} left today
+            <span>All tasks free &amp; unlocked</span>
+            <span className="font-mono tabular-nums font-semibold text-emerald-700">
+              Unlimited today
             </span>
           </div>
           <div className="mt-1.5 h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-            <div className="h-full bg-brand-600 rounded-full" style={{ width: `${dailyQuotaPct}%` }} />
+            <div className="h-full bg-emerald-600 rounded-full" style={{ width: '100%' }} />
           </div>
         </div>
 
@@ -762,7 +761,7 @@ export const CustomerDashboard: React.FC = () => {
                     No earnings recorded yet
                   </div>
                   <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                    Complete today&apos;s 8:00 AM EAT daily task drop (rewards set by the merchant per task) to start populating your daily earnings chart.
+                    Complete free 24/7 marketplace tasks (rewards set by the merchant per task) to start populating your daily earnings chart.
                   </p>
                   <button
                     type="button"
@@ -874,27 +873,17 @@ export const CustomerDashboard: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Column: Account, National ID KYC, & Milestones */}
+          {/* Right Column: Account, PayPal Payout Rules, & Milestones */}
           <div className="space-y-6">
-            {/* National ID KYC & PayPal Payout Limits */}
+            {/* Free Access & PayPal Payout Limits */}
             <div className="p-5 rounded-xl border border-slate-200 bg-white space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900">National ID KYC &amp; Payouts</h2>
+                  <h2 className="text-base font-bold text-slate-900">PayPal Payout Rules</h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {selectedCountry.idDocumentName} · Status:{' '}
-                    <strong
-                      className={
-                        kycStatus === 'Approved'
-                          ? 'text-emerald-700'
-                          : kycStatus === 'Rejected'
-                          ? 'text-rose-700'
-                          : kycStatus === 'Pending'
-                          ? 'text-amber-700'
-                          : 'text-slate-700'
-                      }
-                    >
-                      {kycStatus}
+                    Gateway:{' '}
+                    <strong className="text-emerald-700">
+                      PayPal Ready · No KYC Required
                     </strong>
                   </p>
                 </div>
@@ -903,8 +892,8 @@ export const CustomerDashboard: React.FC = () => {
 
               <div className="text-xs text-slate-700 space-y-1.5 pt-2 border-t border-slate-100">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Daily Open Access</span>
-                  <span className="font-mono font-semibold text-slate-900">{dailyQuotaStatus.rule.dailyUnitLabel}</span>
+                  <span className="text-slate-500">Task Access</span>
+                  <span className="font-mono font-semibold text-emerald-700">Unlimited · 100% Free 24/7</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Task Reward</span>
@@ -919,12 +908,10 @@ export const CustomerDashboard: React.FC = () => {
               <div className="pt-2 flex flex-col gap-2">
                 <button
                   type="button"
-                  onClick={() => setSubTab('account-kyc')}
+                  onClick={() => setSubTab('account')}
                   className="w-full py-2 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  {kycStatus === 'Approved'
-                    ? 'View Approved National ID KYC'
-                    : 'Upload Front & Back National ID KYC'}
+                  View Account &amp; Payout Rules
                 </button>
                 <button
                   type="button"
@@ -1081,7 +1068,7 @@ export const CustomerDashboard: React.FC = () => {
               </div>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
                 {taskHistory.length === 0
-                  ? `Start with the 8:00 AM EAT daily dropped task (rewards set by the merchant, 100% free access) to earn ${selectedCountry.currency} payouts withdrawable via PayPal.`
+                  ? `Start completing free 24/7 marketplace tasks (rewards set by the merchant, 100% free access) to earn ${selectedCountry.currency} payouts withdrawable via PayPal.`
                   : 'Try clearing your search or category filter.'}
               </p>
               <button
@@ -1154,7 +1141,7 @@ export const CustomerDashboard: React.FC = () => {
             <div>
               <h2 className="text-lg font-bold text-slate-900">Withdrawal History &amp; Live Payout Status</h2>
               <p className="text-xs text-slate-500">
-                Minimum PayPal cash-out threshold is {thresholdFormatted} (KES 150 equivalent) · Mandatory Approved Front &amp; Back {selectedCountry.idDocumentName} KYC required
+                Minimum PayPal cash-out threshold is {thresholdFormatted} (KES {WITHDRAWAL_THRESHOLD_KES} equivalent) · Zero platform fees
               </p>
             </div>
 
@@ -1190,7 +1177,7 @@ export const CustomerDashboard: React.FC = () => {
           <WithdrawalEligibilityGate>
             <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div className="text-emerald-950">
-                <strong className="font-bold">PayPal Withdrawal Eligibility Unlocked!</strong> Your balance ({localBalance}) and Approved National ID KYC are verified.
+                <strong className="font-bold">PayPal Withdrawal Eligibility Unlocked!</strong> Your balance ({localBalance}) meets the {thresholdFormatted} minimum threshold.
               </div>
               <button
                 type="button"
@@ -1276,7 +1263,7 @@ export const CustomerDashboard: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-3 px-3 font-mono text-[11px] text-slate-600">
-                        {w.gatewayReceipt || w.rejectedReason || (w.status === 'Processing' ? 'In Owner review queue' : '—')}
+                        {w.mpesaReceipt || w.gatewayReceipt || w.rejectedReason || (w.status === 'Processing' ? 'In Owner review queue' : '—')}
                       </td>
                       <td className="py-3 px-3 text-right font-mono text-[11px] text-slate-500">
                         {new Date(w.createdAt).toLocaleString()}
@@ -1421,12 +1408,12 @@ export const CustomerDashboard: React.FC = () => {
             </div>
 
             <div className="p-4 rounded-xl border border-slate-200 bg-white">
-              <div className="text-xs text-slate-500">Daily Task Drop Window</div>
-              <div className="mt-1 text-2xl font-extrabold font-mono tabular-nums text-slate-900">
-                1 Task / Day
+              <div className="text-xs text-slate-500">Marketplace Access</div>
+              <div className="mt-1 text-2xl font-extrabold font-mono tabular-nums text-emerald-700">
+                24/7 Free
               </div>
               <div className="mt-1 text-[11px] text-slate-500">
-                Dropped at 8:00 AM EAT · Merchant-set reward
+                All tasks unlocked · Merchant-set reward
               </div>
             </div>
 
@@ -1529,9 +1516,11 @@ export const CustomerDashboard: React.FC = () => {
           <div className="p-5 rounded-xl border border-slate-200 bg-white space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Referral Link &amp; 20% Commission Tracker</h2>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Referral Link &amp; Fixed {formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} Bonus Tracker
+                </h2>
                 <p className="text-xs text-slate-500">
-                  Share your link and earn partner referral bonuses whenever invited East Africa contributors sign up and complete tasks
+                  Share your link and earn a fixed {formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} ({REFERRAL_BONUS_KES} KSh eq.) bonus for every invited East Africa contributor who registers and verifies
                 </p>
               </div>
               <button
@@ -1675,8 +1664,8 @@ export const CustomerDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* SUB-TAB 6: ACCOUNT & NATIONAL ID KYC VERIFICATION */}
-      {subTab === 'account-kyc' && (
+      {/* SUB-TAB 6: ACCOUNT & PAYOUT RULES */}
+      {subTab === 'account' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Identity & Permanently Locked My Account Info */}
@@ -1785,8 +1774,8 @@ export const CustomerDashboard: React.FC = () => {
                   <span className="font-mono text-emerald-700 font-bold">100% Free · No Worker Pass</span>
                 </div>
                 <div className="py-2.5 flex justify-between">
-                  <span className="font-medium text-slate-700">Daily Task Drop</span>
-                  <span className="font-mono text-slate-900">{dailyQuotaStatus.rule.dailyUnitLabel} · 8:00 AM EAT</span>
+                  <span className="font-medium text-slate-700">Task Schedule</span>
+                  <span className="font-mono text-emerald-700 font-bold">Open 24/7 · Unlimited Free Tasks</span>
                 </div>
                 <div className="py-2.5 flex justify-between">
                   <span className="font-medium text-slate-700">Payment Gateway</span>
@@ -1794,17 +1783,11 @@ export const CustomerDashboard: React.FC = () => {
                 </div>
                 <div className="py-2.5 flex justify-between">
                   <span className="font-medium text-slate-700">Minimum Withdrawal</span>
-                  <span className="font-mono text-slate-900 font-bold">{thresholdFormatted} (KES 150 eq.)</span>
-                </div>
-                <div className="py-2.5 flex justify-between">
-                  <span className="font-medium text-slate-700">Strict KYC Document</span>
-                  <span className="font-mono text-slate-900 font-semibold">{selectedCountry.idDocumentName} (Front + Back)</span>
+                  <span className="font-mono text-slate-900 font-bold">{thresholdFormatted} (KES {WITHDRAWAL_THRESHOLD_KES} eq.)</span>
                 </div>
               </div>
             </div>
           </div>
-
-          <KycVerificationPanel />
         </div>
       )}
     </div>

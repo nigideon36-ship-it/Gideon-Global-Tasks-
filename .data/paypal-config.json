@@ -1,0 +1,56 @@
+{
+  "enabled": true,
+  "primaryEmail": "nigideon36@gmail.com",
+  "payPalMeHandle": "nigideon36",
+  "mode": "live",
+  "currency": "USD",
+  "generatedLinks": [
+    {
+      "id": "PPLNK-D59F5A",
+      "itemName": "Gideon Global Tasks Order",
+      "amountUsd": 5,
+      "checkoutUrl": "https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=nigideon36%40gmail.com&item_name=Gideon+Global+Tasks+Order&amount=5.00&currency_code=USD&no_shipping=1&return=https%3A%2F%2Fgideon-global-tasks.ai.studio%2F%3Fpaypal_status%3Dsuccess%26pkg%3Dcustom&cancel_return=https%3A%2F%2Fgideon-global-tasks.ai.studio%2F%3Fpaypal_status%3Dcancelled&notify_url=https%3A%2F%2Fgideon-global-tasks.ai.studio%2Fapi%2Fpaypal%2Fwebhook",
+      "payPalMeUrl": "https://www.paypal.com/paypalme/nigideon36/5.00",
+      "htmlButtonSnippet": "<form action=\"https://www.paypal.com/cgi-bin/webscr\" method=\"post\" target=\"_blank\">\n  <input type=\"hidden\" name=\"cmd\" value=\"_xclick\" />\n  <input type=\"hidden\" name=\"business\" value=\"nigideon36@gmail.com\" />\n  <input type=\"hidden\" name=\"item_name\" value=\"Gideon Global Tasks Order\" />\n  <input type=\"hidden\" name=\"amount\" value=\"5.00\" />\n  <input type=\"hidden\" name=\"currency_code\" value=\"USD\" />\n  <input type=\"hidden\" name=\"no_shipping\" value=\"1\" />\n  <button type=\"submit\" style=\"background:#0070ba;color:#fff;border:none;padding:12px 22px;border-radius:8px;font-weight:700;cursor:pointer;\">\n    Pay $5.00 USD with PayPal\n  </button>\n</form>",
+      "createdAt": "2026-12-05T20:19:30.990Z"
+    },
+    {
+      "id": "PPLNK-F67D27",
+      "itemName": "Verification Test",
+      "amountUsd": 5,
+      "checkoutUrl": "https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=nigideon36%40gmail.com&item_name=Verification+Test&amount=5.00&currency_code=USD&no_shipping=1&return=https%3A%2F%2Fgideon-global-tasks.ai.studio%2F%3Fpaypal_status%3Dsuccess%26pkg%3Dcustom&cancel_return=https%3A%2F%2Fgideon-global-tasks.ai.studio%2F%3Fpaypal_status%3Dcancelled&notify_url=https%3A%2F%2Fgideon-global-tasks.ai.studio%2Fapi%2Fpaypal%2Fwebhook",
+      "payPalMeUrl": "https://www.paypal.com/paypalme/nigideon36/5.00",
+      "htmlButtonSnippet": "<form action=\"https://www.paypal.com/cgi-bin/webscr\" method=\"post\" target=\"_blank\">\n  <input type=\"hidden\" name=\"cmd\" value=\"_xclick\" />\n  <input type=\"hidden\" name=\"business\" value=\"nigideon36@gmail.com\" />\n  <input type=\"hidden\" name=\"item_name\" value=\"Verification Test\" />\n  <input type=\"hidden\" name=\"amount\" value=\"5.00\" />\n  <input type=\"hidden\" name=\"currency_code\" value=\"USD\" />\n  <input type=\"hidden\" name=\"no_shipping\" value=\"1\" />\n  <button type=\"submit\" style=\"background:#0070ba;color:#fff;border:none;padding:12px 22px;border-radius:8px;font-weight:700;cursor:pointer;\">\n    Pay $5.00 USD with PayPal\n  </button>\n</form>",
+      "createdAt": "2026-12-05T20:19:30.706Z"
+    },
+    {
+      "id": "PPLNK-F30F48",
+      "itemName": "Verification Test",
+      "amountUsd": 5,
+      "checkoutUrl": "https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=nigideon36%40gmail.com&item_name=Verification+Test&amount=5.00&currency_code=USD&no_shipping=1&return=https%3A%2F%2Fgideon-global-tasks.ai.studio%2F%3Fpaypal_status%3Dsuccess%26pkg%3Dcustom&cancel_return=https%3A%2F%2Fgideon-global-tasks.ai.studio%2F%3Fpaypal_status%3Dcancelled&notify_url=https%3A%2F%2Fgideon-global-tasks.ai.studio%2Fapi%2Fpaypal%2Fwebhook",
+      "payPalMeUrl": "https://www.paypal.com/paypalme/nigideon36/5.00",
+      "htmlButtonSnippet": "<form action=\"https://www.paypal.com/cgi-bin/webscr\" method=\"post\" target=\"_blank\">\n  <input type=\"hidden\" name=\"cmd\" value=\"_xclick\" />\n  <input type=\"hidden\" name=\"business\" value=\"nigideon36@gmail.com\" />\n  <input type=\"hidden\" name=\"item_name\" value=\"Verification Test\" />\n  <input type=\"hidden\" name=\"amount\" value=\"5.00\" />\n  <input type=\"hidden\" name=\"currency_code\" value=\"USD\" />\n  <input type=\"hidden\" name=\"no_shipping\" value=\"1\" />\n  <button type=\"submit\" style=\"background:#0070ba;color:#fff;border:none;padding:12px 22px;border-radius:8px;font-weight:700;cursor:pointer;\">\n    Pay $5.00 USD with PayPal\n  </button>\n</form>",
+      "createdAt": "2026-12-05T20:17:55.325Z"
+    },
+    {
+      "id": "PPLNK-12051D",
+      "itemName": "Gideon Global Tasks Order",
+      "amountUsd": 5,
+      "checkoutUrl": "https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=nigideon36%40gmail.com&item_name=Gideon+Global+Tasks+Order&amount=5.00&currency_code=USD&no_shipping=1&return=https%3A%2F%2Fgideon-global-tasks.ai.studio%2F%3Fpaypal_status%3Dsuccess%26pkg%3Dcustom&cancel_return=https%3A%2F%2Fgideon-global-tasks.ai.studio%2F%3Fpaypal_status%3Dcancelled&notify_url=https%3A%2F%2Fgideon-global-tasks.ai.studio%2Fapi%2Fpaypal%2Fwebhook",
+      "payPalMeUrl": "https://www.paypal.com/paypalme/nigideon36/5.00",
+      "htmlButtonSnippet": "<form action=\"https://www.paypal.com/cgi-bin/webscr\" method=\"post\" target=\"_blank\">\n  <input type=\"hidden\" name=\"cmd\" value=\"_xclick\" />\n  <input type=\"hidden\" name=\"business\" value=\"nigideon36@gmail.com\" />\n  <input type=\"hidden\" name=\"item_name\" value=\"Gideon Global Tasks Order\" />\n  <input type=\"hidden\" name=\"amount\" value=\"5.00\" />\n  <input type=\"hidden\" name=\"currency_code\" value=\"USD\" />\n  <input type=\"hidden\" name=\"no_shipping\" value=\"1\" />\n  <button type=\"submit\" style=\"background:#0070ba;color:#fff;border:none;padding:12px 22px;border-radius:8px;font-weight:700;cursor:pointer;\">\n    Pay $5.00 USD with PayPal\n  </button>\n</form>",
+      "createdAt": "2026-12-05T20:17:32.973Z"
+    },
+    {
+      "id": "PPLNK-2279FB",
+      "itemName": "Verification Test",
+      "amountUsd": 5,
+      "checkoutUrl": "https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=nigideon36%40gmail.com&item_name=Verification+Test&amount=5.00&currency_code=USD&no_shipping=1&return=https%3A%2F%2Fgideon-global-tasks.ai.studio%2F%3Fpaypal_status%3Dsuccess%26pkg%3Dcustom&cancel_return=https%3A%2F%2Fgideon-global-tasks.ai.studio%2F%3Fpaypal_status%3Dcancelled&notify_url=https%3A%2F%2Fgideon-global-tasks.ai.studio%2Fapi%2Fpaypal%2Fwebhook",
+      "payPalMeUrl": "https://www.paypal.com/paypalme/nigideon36/5.00",
+      "htmlButtonSnippet": "<form action=\"https://www.paypal.com/cgi-bin/webscr\" method=\"post\" target=\"_blank\">\n  <input type=\"hidden\" name=\"cmd\" value=\"_xclick\" />\n  <input type=\"hidden\" name=\"business\" value=\"nigideon36@gmail.com\" />\n  <input type=\"hidden\" name=\"item_name\" value=\"Verification Test\" />\n  <input type=\"hidden\" name=\"amount\" value=\"5.00\" />\n  <input type=\"hidden\" name=\"currency_code\" value=\"USD\" />\n  <input type=\"hidden\" name=\"no_shipping\" value=\"1\" />\n  <button type=\"submit\" style=\"background:#0070ba;color:#fff;border:none;padding:12px 22px;border-radius:8px;font-weight:700;cursor:pointer;\">\n    Pay $5.00 USD with PayPal\n  </button>\n</form>",
+      "createdAt": "2026-12-05T20:17:32.874Z"
+    }
+  ],
+  "webhookLogs": [],
+  "updatedAt": "2026-11-30T23:30:00.000Z"
+}

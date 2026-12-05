@@ -1,5 +1,41 @@
 [
   {
+    "id": "sms_1796501981948_udenh",
+    "timestamp": "2026-12-05T20:19:41.948Z",
+    "maskedPhone": "+25474****740",
+    "purpose": "register",
+    "provider": "Instant On-Screen Fallback",
+    "status": "instant-fallback",
+    "detail": "Twilio: No Twilio trial phone number is assigned for messaging to this destination number. Please add the 'to' number as a verified recipient."
+  },
+  {
+    "id": "sms_1796501981948_lcpto",
+    "timestamp": "2026-12-05T20:19:41.948Z",
+    "maskedPhone": "+25474****740",
+    "purpose": "register",
+    "provider": "Twilio SMS",
+    "status": "failed",
+    "detail": "No Twilio trial phone number is assigned for messaging to this destination number. Please add the 'to' number as a verified recipient."
+  },
+  {
+    "id": "sms_1796501896886_2cfwu",
+    "timestamp": "2026-12-05T20:18:16.886Z",
+    "maskedPhone": "+25476****747",
+    "purpose": "register",
+    "provider": "Instant On-Screen Fallback",
+    "status": "instant-fallback",
+    "detail": "Twilio: No Twilio trial phone number is assigned for messaging to this destination number. Please add the 'to' number as a verified recipient."
+  },
+  {
+    "id": "sms_1796501896886_ybz83",
+    "timestamp": "2026-12-05T20:18:16.886Z",
+    "maskedPhone": "+25476****747",
+    "purpose": "register",
+    "provider": "Twilio SMS",
+    "status": "failed",
+    "detail": "No Twilio trial phone number is assigned for messaging to this destination number. Please add the 'to' number as a verified recipient."
+  },
+  {
     "id": "sms_1794995982311_rr69u",
     "timestamp": "2026-11-18T09:59:42.311Z",
     "maskedPhone": "+25479****222",

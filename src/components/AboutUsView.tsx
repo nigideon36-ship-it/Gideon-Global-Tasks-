@@ -1,7 +1,12 @@
 import React from 'react';
 import { useTasks } from '../context/TaskContext';
 import { useRegion } from '../context/RegionContext';
-import { formatCurrencyFromKes, formatCurrencyFromUsd, WITHDRAWAL_THRESHOLD_USD } from '../lib/eastAfrica';
+import {
+  formatCurrencyFromKes,
+  formatCurrencyFromUsd,
+  REFERRAL_BONUS_KES,
+  WITHDRAWAL_THRESHOLD_USD,
+} from '../lib/eastAfrica';
 import { ShieldCheck, Users, Award, CheckCircle2, ArrowRight, Mail, Lock } from 'lucide-react';
 
 export const AboutUsView: React.FC = () => {
@@ -17,10 +22,10 @@ export const AboutUsView: React.FC = () => {
             About Gideon Global Tasks · Founded in Kenya for East Africa
           </div>
           <h1 className="text-3xl md:text-5xl font-bold tracking-tight text-white leading-tight text-balance">
-            Built for Practical Digital Work, Local Auctions &amp; Free Pay-Per-View Statuses in East Africa.
+            Built for Practical Digital Work, Brand Sponsorships &amp; Local Auctions in East Africa.
           </h1>
           <p className="text-slate-300 text-sm md:text-base leading-relaxed">
-            Gideon Global Tasks was built to provide reliable digital work and trusted peer commerce across Kenya, Uganda, Tanzania, Rwanda, Burundi, South Sudan, Ethiopia, and Somalia—with free contributor access, PayPal-only cash-outs from {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} under strict Front &amp; Back National ID KYC, and 50% PayPal escrow protection on live auctions.
+            Gideon Global Tasks was built to provide reliable digital work, global brand sponsorships, and peer commerce across Kenya, Uganda, Tanzania, Rwanda, Burundi, South Sudan, Ethiopia, and Somalia—with 100% free contributor access, PayPal-only cash-outs from {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}, and direct live product auctions.
           </p>
           <div className="pt-2 flex flex-wrap items-center gap-3">
             <button
@@ -37,7 +42,7 @@ export const AboutUsView: React.FC = () => {
               className="px-5 py-2.5 bg-white/10 hover:bg-white/15 text-white font-semibold rounded-xl text-xs transition-colors border border-white/20 cursor-pointer inline-flex items-center gap-2"
             >
               <Mail className="w-4 h-4" />
-              <span>Contact Gideon &amp; Support</span>
+              <span>Contact Support Desk</span>
             </button>
           </div>
         </div>
@@ -50,10 +55,10 @@ export const AboutUsView: React.FC = () => {
             Focused Across Eight East African Nations on One Trusted PayPal Rail
           </h2>
           <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-            Every morning at exactly 08:00 AM EAT, we drop 1 carefully vetted task with rewards determined by the sponsoring merchant and task scope—free for every contributor with zero Worker Passes.
+            Every vetted task in our marketplace is unlocked 24/7 with rewards determined by the sponsoring merchant and task scope—100% free for every contributor with zero Worker Passes and no daily drop limits.
           </p>
           <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-            Whether you are verifying a receipt, completing a research survey, listing a real product in our 50% PayPal Escrow Auctions, or posting free funny photos and videos in our Pay-Per-View Status Feed ({formatCurrencyFromKes(5, selectedCountry)}/view settled after 24 hours), all payouts settle exclusively via <strong>PayPal</strong> starting from <strong>{formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}</strong> once both Front and Back National ID KYC are approved.
+            Whether you are verifying a receipt, completing a research survey, listing a real product in our live Community Auctions, or applying to Global Brand Sponsors campaigns, all contributor cash-outs settle exclusively via <strong>PayPal</strong> starting from <strong>{formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}</strong>.
           </p>
           <div className="grid grid-cols-2 gap-4 pt-2">
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl">
@@ -66,7 +71,7 @@ export const AboutUsView: React.FC = () => {
                 {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}
               </span>
               <p className="text-xs font-semibold text-slate-900 mt-1">PayPal Cash-Out Floor</p>
-              <p className="text-[11px] text-slate-500">PayPal-only · Front/Back ID KYC required.</p>
+              <p className="text-[11px] text-slate-500">PayPal-only · Fast direct payouts.</p>
             </div>
           </div>
         </div>
@@ -79,7 +84,7 @@ export const AboutUsView: React.FC = () => {
             </div>
             <h3 className="font-bold text-slate-900 text-sm">Separated Wallets &amp; Honest Expectations</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Your earned task wallet is never auto-debited for Investment Pools or Auction Escrow deposits. Micro-tasks provide supplemental side income—rewards depend on each daily 08:00 AM EAT task and merchant budget.
+              Your earned task wallet is never auto-debited for Investment Pools. Micro-tasks provide supplemental side income—rewards depend on each task scope and merchant budget.
             </p>
           </div>
 
@@ -87,9 +92,9 @@ export const AboutUsView: React.FC = () => {
             <div className="w-8 h-8 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center font-bold">
               <Award className="w-4 h-4" />
             </div>
-            <h3 className="font-bold text-slate-900 text-sm">50% Escrow Auctions &amp; Free Pay-Per-View</h3>
+            <h3 className="font-bold text-slate-900 text-sm">Global Brand Sponsors &amp; Live Auctions</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Product auctions require a 50% PayPal security escrow deposit first from sellers and buyers so any dispute on real items can be compensated fairly. Pay-Per-View statuses remain 100% free and pay {formatCurrencyFromKes(5, selectedCountry)}/view after 24 hours.
+              Brands worldwide post paid creator sponsorship campaigns directly, while local sellers and buyers trade physical items in live Product Auctions with zero deposit lockups.
             </p>
           </div>
 
@@ -97,32 +102,33 @@ export const AboutUsView: React.FC = () => {
             <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center font-bold">
               <Users className="w-4 h-4" />
             </div>
-            <h3 className="font-bold text-slate-900 text-sm">20% Direct Referral Share</h3>
+            <h3 className="font-bold text-slate-900 text-sm">Fixed {formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} Referral Bonus</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Members earn a transparent 20% referral commission tracked directly in their contributor ledger whenever invited members complete qualifying platform activity.
+              Members earn a transparent fixed {formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} ({REFERRAL_BONUS_KES} Shillings equivalent) bonus tracked directly in their contributor ledger for every verified user joining via their invite link.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Founder & Editorial Standards */}
+      {/* Editorial Standards & Operations */}
       <div className="p-8 bg-white rounded-3xl border border-slate-200 shadow-xs space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="text-xs font-semibold text-emerald-700">
-              Founder &amp; Editorial Accountability
+              Platform Governance &amp; Editorial Accountability
             </div>
-            <h2 className="text-xl font-bold text-slate-900">Founded &amp; Managed by Gideon N.</h2>
+            <h2 className="text-xl font-bold text-slate-900">Operated by Gideon Global Tasks (Kenya &amp; East Africa)</h2>
           </div>
-          <a
-            href="mailto:nigideon36@gmail.com"
-            className="text-xs font-semibold text-brand-600 hover:text-brand-700 underline font-mono"
+          <button
+            type="button"
+            onClick={() => setActiveTab('contact')}
+            className="text-xs font-semibold text-brand-600 hover:text-brand-700 underline cursor-pointer self-start md:self-auto"
           >
-            nigideon36@gmail.com
-          </a>
+            Open Support Desk →
+          </button>
         </div>
         <p className="text-xs md:text-sm text-slate-600 leading-relaxed max-w-3xl">
-          Gideon Global Tasks is independently built and operated from Kenya by <strong>Gideon N.</strong> Support tickets, withdrawal verifications, auction moderation, and editorial guides are reviewed directly in-house so contributors can reach a real operator by email, phone (<a href="tel:+254712727558" className="text-slate-900 font-mono underline">+254712727558</a>), or WhatsApp (<a href="https://wa.me/254785909543" target="_blank" rel="noopener noreferrer" className="text-slate-900 font-mono underline">0785909543</a>).
+          Gideon Global Tasks is independently built and operated from Kenya. Support tickets, PayPal withdrawal verifications, auction moderation, and editorial guides are reviewed directly in-house so contributors can reach our support team anytime through the Support Desk or 24/7 Live AI Helpdesk.
         </p>
 
         {/* Publisher & Editorial Standards */}
@@ -131,7 +137,7 @@ export const AboutUsView: React.FC = () => {
             Editorial Standards, Privacy &amp; Reference Policies:
           </p>
           <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
-            Our educational handbooks are drafted and periodically updated from real quality audits and support feedback—not spun from external blogs. Advertising networks (Google AdSense and Monetag) operate strictly under clear disclosures and never influence task approvals, auction winners, or Pay-Per-View settlements.
+            Our educational handbooks are drafted and periodically updated from real quality audits and support feedback—not spun from external blogs. Advertising networks (Google AdSense and Monetag) operate strictly under clear disclosures and never influence task approvals, auction winners, or brand campaign selections.
           </p>
           <div className="flex flex-wrap items-center gap-4 text-xs pt-1">
             <a
@@ -200,7 +206,7 @@ export const AboutUsView: React.FC = () => {
               <span>100% Free Task Access</span>
             </h3>
             <p className="text-slate-600 text-[11px] leading-relaxed">
-              Every member receives 1 vetted daily task dropped at 08:00 AM EAT with zero Worker Pass required—and National ID KYC keeps every PayPal cash-out protected.
+              Every member accesses all vetted marketplace tasks free 24/7 with zero Worker Pass required—and locked PayPal payout emails keep every cash-out protected.
             </p>
           </div>
         </div>
@@ -208,7 +214,7 @@ export const AboutUsView: React.FC = () => {
         <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
           <div className="flex items-center gap-2 text-slate-600">
             <Lock className="w-4 h-4 text-slate-400" />
-            <span>Direct Operator Email: <strong className="text-slate-900 font-mono">nigideon36@gmail.com</strong></span>
+            <span>Private Operator Support Desk: <strong className="text-slate-900">24/7 Verified Ticket Queue</strong></span>
           </div>
           <button
             type="button"

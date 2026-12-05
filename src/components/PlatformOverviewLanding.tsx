@@ -4,6 +4,7 @@ import { useRegion } from '../context/RegionContext';
 import {
   formatCurrencyFromKes,
   formatCurrencyFromUsd,
+  REFERRAL_BONUS_KES,
   WITHDRAWAL_THRESHOLD_USD,
 } from '../lib/eastAfrica';
 import { ShieldCheck, Award, Users } from 'lucide-react';
@@ -21,13 +22,13 @@ export const PlatformOverviewLanding: React.FC = () => {
             How Gideon Global Tasks Works
           </div>
           <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white leading-tight text-balance">
-            Practical Micro-Work, Local Auctions &amp; Free Pay-Per-View Statuses Across East Africa.
+            Practical Micro-Work, Global Brand Sponsorships &amp; Live Auctions.
           </h2>
           <p className="text-xs md:text-sm text-blue-100 leading-relaxed">
             Built for contributors, buyers, and everyday creators across Kenya, Uganda, Tanzania, Rwanda, Burundi, South Sudan, Ethiopia, and Somalia.
           </p>
           <p className="text-xs md:text-sm text-blue-100 leading-relaxed">
-            Catch the single daily vetted task dropped at <strong className="text-white">8:00 AM EAT</strong> (merchant-set rewards, 100% free access), trade real physical goods in <strong className="text-white">50% PayPal Escrow Auctions</strong>, or upload free Pay-Per-View statuses ({formatCurrencyFromKes(5, selectedCountry)}/view). Withdrawals start at <strong className="text-white">{formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}</strong> via <strong className="text-white">PayPal only</strong> after Front &amp; Back National ID KYC approval.
+            Complete <strong className="text-white">unlimited 24/7 free tasks</strong> (merchant-set rewards, zero daily cap), trade real physical goods in <strong className="text-white">Live Product Auctions</strong>, or apply to <strong className="text-white">Global Brand Sponsors</strong>. Withdrawals start at <strong className="text-white">{formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}</strong> via <strong className="text-white">PayPal only</strong>.
           </p>
           <div className="pt-2 flex flex-wrap items-center gap-3">
             <button
@@ -40,10 +41,10 @@ export const PlatformOverviewLanding: React.FC = () => {
             <span className="text-blue-300">·</span>
             <button
               type="button"
-              onClick={() => setActiveTab('pay-per-view')}
+              onClick={() => setActiveTab('brand-campaigns')}
               className="text-xs font-bold text-amber-200 hover:text-amber-100 underline cursor-pointer"
             >
-              Pay-Per-View (Free · 5 KSh/View) →
+              Global Brand Sponsors →
             </button>
             <span className="text-blue-300">·</span>
             <button
@@ -80,9 +81,9 @@ export const PlatformOverviewLanding: React.FC = () => {
             <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center text-xs font-mono">
               02
             </div>
-            <h3 className="font-bold text-sm text-slate-900">1 Task Daily at 8:00 AM EAT</h3>
+            <h3 className="font-bold text-sm text-slate-900">All Tasks 100% Free &amp; Open 24/7</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Every member gets 100% free access with zero Worker Pass fees. Keep time for 8:00 AM EAT when today&apos;s single task drops—each reward is set by the merchant based on task scope.
+              Every member gets 100% free, unlimited access with zero Worker Pass fees and no daily drop restrictions—complete tasks anytime as rewards are set by the merchant.
             </p>
           </div>
 
@@ -90,9 +91,9 @@ export const PlatformOverviewLanding: React.FC = () => {
             <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 font-bold flex items-center justify-center text-xs font-mono">
               03
             </div>
-            <h3 className="font-bold text-sm text-slate-900">50% Escrow-Protected Auctions</h3>
+            <h3 className="font-bold text-sm text-slate-900">Direct Live Product Auctions</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Both buyers and sellers place a 50% product security deposit via PayPal before bidding or listing real goods, guaranteeing fair compensation if any issue arises.
+              List physical products with clear photos, accept competitive live bids or instant Buy Now offers, and coordinate transparent local delivery directly.
             </p>
           </div>
 
@@ -102,7 +103,7 @@ export const PlatformOverviewLanding: React.FC = () => {
             </div>
             <h3 className="font-bold text-sm text-slate-900">PayPal Cash-Out From {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Upload your Front &amp; Back National ID for KYC verification and cash out from {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} strictly via PayPal.
+              Lock your verified PayPal payout email in your profile and withdraw earnings from {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} directly via PayPal.
             </p>
           </div>
         </div>
@@ -113,7 +114,7 @@ export const PlatformOverviewLanding: React.FC = () => {
         <div className="max-w-2xl space-y-1">
           <h3 className="text-lg font-bold text-slate-900">Review Standards &amp; Member Protections</h3>
           <p className="text-xs text-slate-600">
-            Plain rules covering task verification, local auction listings, and 24-hour Pay-Per-View status payouts.
+            Plain rules covering task verification, local auction listings, and global brand sponsorships.
           </p>
         </div>
 
@@ -141,10 +142,10 @@ export const PlatformOverviewLanding: React.FC = () => {
           <div className="space-y-1.5">
             <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
               <Users className="w-4 h-4 text-purple-600" />
-              <span>20% Referral Partner Share</span>
+              <span>Fixed {formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} Referral Bonus</span>
             </h4>
             <p className="text-slate-600 text-[11px] leading-relaxed">
-              Share your invite link to earn a 20% partner commission on qualified referred contributor activity and verified PayPal checkouts.
+              Share your invite link to earn a fixed {formatCurrencyFromKes(REFERRAL_BONUS_KES, selectedCountry)} ({REFERRAL_BONUS_KES} KSh eq.) bonus for every verified contributor who joins through your link.
             </p>
           </div>
         </div>
@@ -155,7 +156,7 @@ export const PlatformOverviewLanding: React.FC = () => {
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-lg font-bold text-white">Common Questions Before Starting</h3>
-            <p className="text-xs text-blue-100">Straight answers on 8:00 AM EAT drops, PayPal KYC cash-outs, and 50% auction escrow.</p>
+            <p className="text-xs text-blue-100">Straight answers on free 24/7 tasks, PayPal cash-outs, and live auctions.</p>
           </div>
           <button
             type="button"
@@ -168,30 +169,30 @@ export const PlatformOverviewLanding: React.FC = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="p-5 bg-white rounded-2xl border border-slate-200 space-y-2">
-            <h4 className="font-bold text-slate-900">Why are withdrawals verified with National ID KYC from {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}?</h4>
+            <h4 className="font-bold text-slate-900">How do PayPal withdrawals work from {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}?</h4>
             <p className="text-slate-600 leading-relaxed text-[11px]">
-              Strict KYC verification (uploading both front and back photos of your National ID) protects PayPal cash-outs from {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)} against impersonation and ensures one authentic payout per contributor.
+              Once your balance reaches {formatCurrencyFromUsd(WITHDRAWAL_THRESHOLD_USD, selectedCountry)}, lock your verified PayPal email in your account profile and request a PayPal cash-out directly—no KYC document upload required.
             </p>
           </div>
 
           <div className="p-5 bg-white rounded-2xl border border-slate-200 space-y-2">
-            <h4 className="font-bold text-slate-900">When do tasks drop and how are rewards determined?</h4>
+            <h4 className="font-bold text-slate-900">How do free tasks work and how are rewards determined?</h4>
             <p className="text-slate-600 leading-relaxed text-[11px]">
-              There are zero Worker Passes required. Exactly 1 task drops daily at 08:00 AM EAT, and its reward varies depending on the task complexity and merchant budget.
+              There are zero Worker Passes and zero daily drop limits. All vetted tasks are 100% free and open 24/7, with rewards determined by task complexity and merchant budget.
             </p>
           </div>
 
           <div className="p-5 bg-white rounded-2xl border border-slate-200 space-y-2">
             <h4 className="font-bold text-slate-900">Which payment method is used?</h4>
             <p className="text-slate-600 leading-relaxed text-[11px]">
-              PayPal is the sole supported gateway for international checkouts, 50% auction escrow deposits, investment pools, and verified contributor withdrawals.
+              PayPal is the sole supported gateway for international checkouts, investment pools, brand sponsor commissions, and verified contributor withdrawals.
             </p>
           </div>
 
           <div className="p-5 bg-white rounded-2xl border border-slate-200 shadow-none space-y-2">
-            <h4 className="font-bold text-slate-900">How does Free Pay-Per-View Status earning work?</h4>
+            <h4 className="font-bold text-slate-900">How do Global Brand Sponsors work for creators?</h4>
             <p className="text-slate-600 leading-relaxed text-[11px]">
-              Posting funny videos, funny photos, or personal clips inside the platform is 100% free. Each unique registered member who views your status adds {formatCurrencyFromKes(5, selectedCountry)}, settled automatically after 24 hours.
+              International brands post paid campaigns anywhere worldwide. Creators apply, submit campaign deliverables, and brands approve payout while routing only a 15% commission directly to the platform owner via PayPal.
             </p>
           </div>
         </div>

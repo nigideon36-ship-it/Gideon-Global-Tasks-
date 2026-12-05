@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { adminDb } from './firebase-admin.ts';
-import { meetsWithdrawalThreshold } from './eastAfrica.ts';
+import { meetsWithdrawalThreshold, WITHDRAWAL_THRESHOLD_KES } from './eastAfrica.ts';
 
 export type WithdrawalMethod = 'PayPal';
 
@@ -112,7 +112,7 @@ export function createWithdrawalRequest(params: {
 }): WithdrawalRecord {
   const amount = Number(params.amountUsd);
   if (!Number.isFinite(amount) || !meetsWithdrawalThreshold(amount)) {
-    throw new Error('Minimum withdrawal threshold is KSh 150 (150 shillings equivalent in your local currency).');
+    throw new Error(`Minimum withdrawal threshold is KSh ${WITHDRAWAL_THRESHOLD_KES} (${WITHDRAWAL_THRESHOLD_KES} shillings equivalent in your local currency).`);
   }
   const method = params.method as WithdrawalMethod;
   if (!VALID_METHODS.has(method)) {
@@ -197,6 +197,7 @@ export function approveWithdrawalRequest(params: {
 
   withdrawalsById.set(existing.id, existing);
   persistWithdrawalsToDisk();
+  syncWithdrawalToFirestore(existing);
   return existing;
 }
 
@@ -221,5 +222,6 @@ export function rejectWithdrawalRequest(params: {
 
   withdrawalsById.set(existing.id, existing);
   persistWithdrawalsToDisk();
+  syncWithdrawalToFirestore(existing);
   return existing;
 }
