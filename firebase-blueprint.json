@@ -381,6 +381,46 @@
         "createdAtMs": { "type": "number" }
       },
       "required": ["id", "chatId", "senderUid", "senderName", "type", "text", "isPublicChat", "chatParticipantUids", "createdAt", "createdAtMs"]
+    },
+    "DreamLeagueRequest": {
+      "title": "DreamLeagueRequest",
+      "description": "Player team-join request for Shabana FC / Gideon Dream League with private coach contact info",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "playerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "position": { "type": "string", "enum": ["GK", "Defender", "Midfielder", "Striker"] },
+        "preferredNumber": { "type": "number" },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "contactInfo": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "pitch": { "type": "string", "minLength": 10, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Pending Review", "Tryout Invited", "Approved", "Declined"] },
+        "ownerNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "requesterUid", "playerName", "position", "preferredNumber", "city", "contactInfo", "pitch", "status", "createdAt", "updatedAt"]
+    },
+    "SponsorInquiry": {
+      "title": "SponsorInquiry",
+      "description": "Business and sponsor advertising application submitted from the Advertise With Me / Sponsors Apply Here section",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "businessName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "whatsappNumber": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "advertiseDetails": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "budgetOption": { "type": "string", "enum": ["KSh 500/week", "KSh 1,500/month", "Custom"] },
+        "customBudget": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["New Inquiry", "Contacted", "Active Sponsor", "Archived"] },
+        "ownerNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "requesterUid", "fullName", "businessName", "whatsappNumber", "advertiseDetails", "budgetOption", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -451,6 +491,14 @@
     "/messages/{messageId}": {
       "schema": "Message",
       "description": "Real-time text and voice note messages in chats"
+    },
+    "/dream_league_requests/{requestId}": {
+      "schema": "DreamLeagueRequest",
+      "description": "Player join requests for Shabana FC / Gideon Dream League with PII-protected contact details"
+    },
+    "/sponsor_inquiries/{inquiryId}": {
+      "schema": "SponsorInquiry",
+      "description": "Sponsor and advertiser applications from the Advertise With Me section with PII-protected WhatsApp numbers"
     }
   }
 }

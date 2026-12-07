@@ -467,6 +467,53 @@ service cloud.firestore {
         && data.createdAtMs is number && data.createdAtMs >= 0;
     }
 
+    function isValidDreamLeagueRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'requesterUid', 'playerName', 'position', 'preferredNumber',
+          'city', 'contactInfo', 'pitch', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'requesterUid', 'playerName', 'position', 'preferredNumber',
+          'city', 'contactInfo', 'pitch', 'status', 'ownerNote', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == requestId && data.id.size() >= 1 && data.id.size() <= 64
+        && data.requesterUid is string && data.requesterUid.size() >= 1 && data.requesterUid.size() <= 128
+        && data.playerName is string && data.playerName.size() >= 2 && data.playerName.size() <= 80
+        && data.position in ['GK', 'Defender', 'Midfielder', 'Striker']
+        && data.preferredNumber is number && data.preferredNumber >= 1 && data.preferredNumber <= 99
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.contactInfo is string && data.contactInfo.size() >= 5 && data.contactInfo.size() <= 160
+        && data.pitch is string && data.pitch.size() >= 10 && data.pitch.size() <= 500
+        && data.status in ['Pending Review', 'Tryout Invited', 'Approved', 'Declined']
+        && (!('ownerNote' in data) || (data.ownerNote is string && data.ownerNote.size() <= 300))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidSponsorInquiry(data, inquiryId) {
+      return data.keys().hasAll([
+          'id', 'requesterUid', 'fullName', 'businessName', 'whatsappNumber',
+          'advertiseDetails', 'budgetOption', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'requesterUid', 'fullName', 'businessName', 'whatsappNumber',
+          'advertiseDetails', 'budgetOption', 'customBudget', 'status', 'ownerNote',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == inquiryId && data.id.size() >= 1 && data.id.size() <= 64
+        && data.requesterUid is string && data.requesterUid.size() >= 1 && data.requesterUid.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+        && data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 100
+        && data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 40
+        && data.advertiseDetails is string && data.advertiseDetails.size() >= 5 && data.advertiseDetails.size() <= 1000
+        && data.budgetOption in ['KSh 500/week', 'KSh 1,500/month', 'Custom']
+        && (!('customBudget' in data) || (data.customBudget is string && data.customBudget.size() <= 80))
+        && data.status in ['New Inquiry', 'Contacted', 'Active Sponsor', 'Archived']
+        && (!('ownerNote' in data) || (data.ownerNote is string && data.ownerNote.size() <= 300))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
     // Users collection: PII strictly isolated to document owner or Platform Owner
     match /users/{userId} {
       allow get: if isValidId(userId) && (
@@ -905,6 +952,54 @@ service cloud.firestore {
             )
         );
       allow update, delete: if isValidId(messageId) && isPlatformOwner();
+    }
+
+    // Gideon Dream League Team Join Requests (PII contactInfo strictly isolated to requester or Platform Owner)
+    match /dream_league_requests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isPlatformOwner() || (isVerifiedUser() && existing().requesterUid == request.auth.uid)
+      );
+      allow list: if isPlatformOwner() || (isVerifiedUser() && resource.data.requesterUid == request.auth.uid);
+      allow create: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidDreamLeagueRequest(incoming(), requestId)
+        && (
+          isPlatformOwner() || (
+            incoming().requesterUid == request.auth.uid
+            && incoming().status == 'Pending Review'
+          )
+        );
+      allow update: if isValidId(requestId)
+        && isPlatformOwner()
+        && isValidDreamLeagueRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(requestId) && isPlatformOwner();
+    }
+
+    // Sponsor & Advertising Applications (PII WhatsApp number strictly isolated to requester or Platform Owner)
+    match /sponsor_inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && (
+        isPlatformOwner() || (isVerifiedUser() && existing().requesterUid == request.auth.uid)
+      );
+      allow list: if isPlatformOwner() || (isVerifiedUser() && resource.data.requesterUid == request.auth.uid);
+      allow create: if isValidId(inquiryId)
+        && isVerifiedUser()
+        && isValidSponsorInquiry(incoming(), inquiryId)
+        && (
+          isPlatformOwner() || (
+            incoming().requesterUid == request.auth.uid
+            && incoming().status == 'New Inquiry'
+          )
+        );
+      allow update: if isValidId(inquiryId)
+        && isPlatformOwner()
+        && isValidSponsorInquiry(incoming(), inquiryId)
+        && incoming().id == existing().id
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(inquiryId) && isPlatformOwner();
     }
   }
 }

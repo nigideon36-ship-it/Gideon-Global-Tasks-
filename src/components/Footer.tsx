@@ -168,6 +168,57 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <a
+                  href="/#advertise-sponsors"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveTab('tasks');
+                    window.setTimeout(() => {
+                      document
+                        .getElementById('advertise-sponsors')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 120);
+                  }}
+                  className="hover:text-white text-emerald-300 font-semibold transition-colors"
+                >
+                  Advertise With Me / Sponsors Apply Here
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/#live-sports-betting"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveTab('tasks');
+                    window.setTimeout(() => {
+                      document
+                        .getElementById('live-sports-betting')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 120);
+                  }}
+                  className="hover:text-white text-emerald-300 font-semibold transition-colors"
+                >
+                  Live Sports &amp; Betting Updates
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/#earn-free-cash-referrals"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveTab('tasks');
+                    window.setTimeout(() => {
+                      document
+                        .getElementById('earn-free-cash-referrals')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 120);
+                  }}
+                  className="hover:text-white text-emerald-300 font-semibold transition-colors"
+                >
+                  Earn Free Cash - My Referral Links
+                </a>
+              </li>
+              <li>
+                <a
                   href="/chat"
                   onClick={(e) => {
                     e.preventDefault();

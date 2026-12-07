@@ -127,6 +127,19 @@ import {
   listAllPlatformTransactions,
 } from './src/lib/transactionsStore.ts';
 import {
+  createDreamLeagueJoinRequest,
+  listOwnerDreamLeagueRequests,
+  listPublicDreamLeagueRequests,
+  reviewDreamLeagueJoinRequest,
+  toPublicDreamLeagueRequest,
+} from './src/lib/dreamLeagueRequestsStore.ts';
+import {
+  createSponsorInquiry,
+  listOwnerSponsorInquiries,
+  reviewSponsorInquiry,
+  toPublicSponsorInquiryReceipt,
+} from './src/lib/sponsorAdsStore.ts';
+import {
   INVESTMENT_PLANS,
   MIN_INVESTMENT_KES,
   createInvestmentDeposit,
@@ -4576,6 +4589,304 @@ app.get('/api/community-chat/stream', async (req, res) => {
     if (!res.headersSent) {
       res.status(401).json({ error: 'Unauthorized' });
     }
+  }
+});
+
+// --- Gideon Dream League (Shabana FC Kericho) Team Join Requests ---
+app.get('/api/dream-league/requests', optionalAuth, (_req: AuthRequest, res) => {
+  const requests = listPublicDreamLeagueRequests();
+  return res.json({
+    success: true,
+    requests,
+    totalCount: requests.length,
+    approvedCount: requests.filter((r) => r.status === 'Approved').length,
+  });
+});
+
+app.post('/api/dream-league/requests', optionalAuth, (req: AuthRequest, res) => {
+  try {
+    const body = req.body || {};
+    const clientIp =
+      String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'visitor')
+        .split(',')[0]
+        .trim();
+    const record = createDreamLeagueJoinRequest({
+      requesterUid: req.user?.uid || null,
+      clientFingerprint: `${clientIp}:${String(req.headers['user-agent'] || '').slice(0, 40)}`,
+      playerName: body.playerName,
+      position: body.position,
+      preferredNumber: body.preferredNumber,
+      city: body.city,
+      contactInfo: body.contactInfo,
+      pitch: body.pitch,
+    });
+    return res.status(201).json({
+      success: true,
+      request: toPublicDreamLeagueRequest(record),
+      message: `Team join request submitted for ${record.playerName} (#${record.preferredNumber} ${record.position})!`,
+    });
+  } catch (err: any) {
+    return res.status(400).json({
+      success: false,
+      error: err?.message || 'Could not submit team join request.',
+    });
+  }
+});
+
+app.get('/api/owner/dream-league/requests', requireOwner, (_req: AuthRequest, res) => {
+  const requests = listOwnerDreamLeagueRequests();
+  return res.json({
+    success: true,
+    requests,
+  });
+});
+
+app.patch('/api/owner/dream-league/requests/:id', requireOwner, (req: AuthRequest, res) => {
+  try {
+    const updated = reviewDreamLeagueJoinRequest({
+      id: req.params.id,
+      status: req.body?.status,
+      ownerNote: req.body?.ownerNote,
+    });
+    return res.json({
+      success: true,
+      request: updated,
+    });
+  } catch (err: any) {
+    return res.status(400).json({
+      success: false,
+      error: err?.message || 'Could not update request status.',
+    });
+  }
+});
+
+// --- Advertise With Me / Sponsors Apply Here Inquiries ---
+app.post('/api/sponsor-inquiries', optionalAuth, (req: AuthRequest, res) => {
+  try {
+    const body = req.body || {};
+    const clientIp =
+      String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'visitor')
+        .split(',')[0]
+        .trim();
+    const record = createSponsorInquiry({
+      requesterUid: req.user?.uid || null,
+      clientFingerprint: `${clientIp}:${String(req.headers['user-agent'] || '').slice(0, 40)}`,
+      fullName: body.fullName,
+      businessName: body.businessName,
+      whatsappNumber: body.whatsappNumber,
+      advertiseDetails: body.advertiseDetails,
+      budgetOption: body.budgetOption,
+      customBudget: body.customBudget,
+    });
+    return res.status(201).json({
+      success: true,
+      inquiry: toPublicSponsorInquiryReceipt(record),
+      message: 'Thank you! Gideon will contact you on WhatsApp within 24 hours.',
+    });
+  } catch (err: any) {
+    return res.status(400).json({
+      success: false,
+      error: err?.message || 'Could not submit sponsorship application.',
+    });
+  }
+});
+
+app.get('/api/owner/sponsor-inquiries', requireOwner, (_req: AuthRequest, res) => {
+  const inquiries = listOwnerSponsorInquiries();
+  return res.json({
+    success: true,
+    inquiries,
+  });
+});
+
+app.patch('/api/owner/sponsor-inquiries/:id', requireOwner, (req: AuthRequest, res) => {
+  try {
+    const updated = reviewSponsorInquiry({
+      id: String(req.params.id || ''),
+      status: req.body?.status,
+      ownerNote: req.body?.ownerNote,
+    });
+    return res.json({
+      success: true,
+      inquiry: updated,
+    });
+  } catch (err: any) {
+    return res.status(400).json({
+      success: false,
+      error: err?.message || 'Could not update sponsor inquiry status.',
+    });
+  }
+});
+
+// --- Live Sports & Betting Updates (Real Football Scoreboard Feed) ---
+interface LiveFootballMatchItem {
+  id: string;
+  league: string;
+  state: 'live' | 'upcoming' | 'finished';
+  statusDetail: string;
+  clock: string;
+  kickoffIso: string;
+  venue: string;
+  homeTeam: { name: string; score: string; logo: string };
+  awayTeam: { name: string; score: string; logo: string };
+  decimalOdds: { home: string; draw: string; away: string } | null;
+}
+
+const SPORTS_FEED_URL = 'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard';
+let sportsFeedCache: {
+  fetchedAtMs: number;
+  matchDate: string;
+  matches: LiveFootballMatchItem[];
+} | null = null;
+
+function cleanSportsText(val: unknown, maxLen: number): string {
+  return String(val ?? '')
+    .replace(/[<>]/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function safeHttpsLogo(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === 'https:') return parsed.toString();
+  } catch {
+    // ignore invalid URL
+  }
+  return '';
+}
+
+function formatLeagueLabel(slugRaw: unknown): string {
+  const raw = cleanSportsText(slugRaw, 80)
+    .replace(/^\d{4}(?:-\d{2})?-/, '')
+    .replace(/-/g, ' ')
+    .trim();
+  if (!raw) return 'Football';
+  const lower = raw.toLowerCase();
+  if (lower.includes('premier league') || lower === 'eng 1') return 'Premier League';
+  if (lower.includes('laliga') || lower.includes('la liga')) return 'LaLiga';
+  if (lower.includes('serie a')) return 'Serie A';
+  if (lower.includes('bundesliga')) return 'Bundesliga';
+  if (lower.includes('ligue 1')) return 'Ligue 1';
+  if (lower.includes('champions')) return 'Champions League';
+  if (lower.includes('europa')) return 'Europa League';
+  return raw.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function americanToDecimalOdds(raw: unknown): string | null {
+  const n = Number(String(raw ?? '').replace(/[^+\-0-9]/g, ''));
+  if (!Number.isFinite(n) || n === 0) return null;
+  const dec = n > 0 ? 1 + n / 100 : 1 + 100 / Math.abs(n);
+  if (!Number.isFinite(dec) || dec <= 1.01) return null;
+  return dec.toFixed(2);
+}
+
+app.get('/api/sports/live', async (_req, res) => {
+  const nowMs = Date.now();
+  if (sportsFeedCache && nowMs - sportsFeedCache.fetchedAtMs < 25_000) {
+    return res.json({
+      success: true,
+      cached: true,
+      matchDate: sportsFeedCache.matchDate,
+      updatedAt: new Date(sportsFeedCache.fetchedAtMs).toISOString(),
+      matches: sportsFeedCache.matches,
+    });
+  }
+
+  try {
+    const upstream = await fetch(SPORTS_FEED_URL, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!upstream.ok) {
+      throw new Error(`Sports feed returned ${upstream.status}`);
+    }
+    const payload: any = await upstream.json();
+    const events: any[] = Array.isArray(payload?.events) ? payload.events : [];
+    const matchDate = cleanSportsText(payload?.day?.date || new Date().toISOString().slice(0, 10), 20);
+
+    const parsedMatches: LiveFootballMatchItem[] = events
+      .slice(0, 40)
+      .map((ev: any): LiveFootballMatchItem | null => {
+        const comp = Array.isArray(ev?.competitions) ? ev.competitions[0] : null;
+        const competitors: any[] = Array.isArray(comp?.competitors) ? comp.competitors : [];
+        const home = competitors.find((c) => c?.homeAway === 'home') || competitors[0];
+        const away = competitors.find((c) => c?.homeAway === 'away') || competitors[1];
+        if (!home || !away) return null;
+
+        const rawState = String(ev?.status?.type?.state || 'pre');
+        const state: 'live' | 'upcoming' | 'finished' =
+          rawState === 'in' ? 'live' : rawState === 'post' ? 'finished' : 'upcoming';
+
+        const oddsEntry = Array.isArray(comp?.odds) ? comp.odds[0] : null;
+        const homeDec = americanToDecimalOdds(oddsEntry?.moneyline?.home?.close?.odds ?? oddsEntry?.moneyline?.home?.open?.odds);
+        const drawDec = americanToDecimalOdds(oddsEntry?.moneyline?.draw?.close?.odds ?? oddsEntry?.moneyline?.draw?.open?.odds ?? oddsEntry?.drawOdds?.moneyLine);
+        const awayDec = americanToDecimalOdds(oddsEntry?.moneyline?.away?.close?.odds ?? oddsEntry?.moneyline?.away?.open?.odds);
+
+        return {
+          id: cleanSportsText(ev?.id, 40) || crypto.randomUUID(),
+          league: formatLeagueLabel(ev?.season?.slug || comp?.notes?.[0]?.headline || ev?.league?.name),
+          state,
+          statusDetail: cleanSportsText(ev?.status?.type?.shortDetail || ev?.status?.type?.description || 'Scheduled', 48),
+          clock: cleanSportsText(ev?.status?.displayClock || '', 16),
+          kickoffIso: cleanSportsText(ev?.date || '', 40),
+          venue: cleanSportsText(comp?.venue?.fullName || ev?.venue?.fullName || '', 80),
+          homeTeam: {
+            name: cleanSportsText(home?.team?.shortDisplayName || home?.team?.displayName || 'Home', 60),
+            score: cleanSportsText(home?.score ?? '0', 8),
+            logo: safeHttpsLogo(home?.team?.logo),
+          },
+          awayTeam: {
+            name: cleanSportsText(away?.team?.shortDisplayName || away?.team?.displayName || 'Away', 60),
+            score: cleanSportsText(away?.score ?? '0', 8),
+            logo: safeHttpsLogo(away?.team?.logo),
+          },
+          decimalOdds:
+            homeDec && drawDec && awayDec
+              ? { home: homeDec, draw: drawDec, away: awayDec }
+              : null,
+        };
+      })
+      .filter((item): item is LiveFootballMatchItem => Boolean(item))
+      .sort((a, b) => {
+        const order = { live: 0, upcoming: 1, finished: 2 };
+        if (order[a.state] !== order[b.state]) return order[a.state] - order[b.state];
+        return a.kickoffIso.localeCompare(b.kickoffIso);
+      });
+
+    sportsFeedCache = {
+      fetchedAtMs: nowMs,
+      matchDate,
+      matches: parsedMatches,
+    };
+
+    return res.json({
+      success: true,
+      cached: false,
+      matchDate,
+      updatedAt: new Date(nowMs).toISOString(),
+      matches: parsedMatches,
+    });
+  } catch (err: any) {
+    if (sportsFeedCache) {
+      return res.json({
+        success: true,
+        cached: true,
+        stale: true,
+        matchDate: sportsFeedCache.matchDate,
+        updatedAt: new Date(sportsFeedCache.fetchedAtMs).toISOString(),
+        matches: sportsFeedCache.matches,
+      });
+    }
+    return res.status(503).json({
+      success: false,
+      error: err?.message || 'Live football scores feed is temporarily unavailable.',
+      matches: [],
+    });
   }
 });
 

@@ -41,7 +41,7 @@ import { EmployerPortal } from './components/EmployerPortal';
 const AudioTranscriber = lazy(() => import('./components/AudioTranscriber').then(m => ({ default: m.AudioTranscriber })));
 const AIMediaStudio = lazy(() => import('./components/AIMediaStudio').then(m => ({ default: m.AIMediaStudio })));
 const ThreeGlobeHub = lazy(() => import('./components/ThreeGlobeHub').then(m => ({ default: m.ThreeGlobeHub })));
-const TaskRushGame = lazy(() => import('./components/TaskRushGame').then(m => ({ default: m.TaskRushGame })));
+const DreamLeagueGame = lazy(() => import('./components/DreamLeagueGame').then(m => ({ default: m.DreamLeagueGame })));
 const GoogleMapsExplorer = lazy(() => import('./components/GoogleMapsExplorer').then(m => ({ default: m.GoogleMapsExplorer })));
 import { DailyStreakModal } from './components/DailyStreakModal';
 import { ReferralDashboard } from './components/ReferralDashboard';
@@ -64,8 +64,11 @@ import { DisclaimerView } from './components/DisclaimerView';
 import { HTMLSitemapView } from './components/HTMLSitemapView';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { MonetagInitializer } from './components/MonetagInitializer';
+import { AdvertiseSponsorsSection } from './components/AdvertiseSponsorsSection';
+import { LiveSportsBettingSection } from './components/LiveSportsBettingSection';
+import { EarnFreeCashReferralsSection } from './components/EarnFreeCashReferralsSection';
 import { Task } from './types/tasks';
-import { Inbox, Globe, History, Zap, Flame, Users, LayoutDashboard, Gamepad2, MessageSquare } from 'lucide-react';
+import { Inbox, Globe, History, Zap, Flame, Users, LayoutDashboard, Gamepad2, MessageSquare, Megaphone, Activity, Banknote } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
   const { isOwner } = useAuth();
@@ -123,8 +126,18 @@ const MainAppContent: React.FC = () => {
     setMaxTimeMinutes('');
   };
 
-  // Sub-view toggle for 3D Globe vs Game
-  const [interactiveMode, setInteractiveMode] = useState<'globe' | 'game'>('globe');
+  // Sub-view toggle for 3D Globe vs Gideon Dream League
+  const [interactiveMode, setInteractiveMode] = useState<'globe' | 'game'>(() =>
+    activeTab === 'game' ? 'game' : 'globe'
+  );
+
+  useEffect(() => {
+    if (activeTab === 'game') {
+      setInteractiveMode('game');
+    } else if (activeTab === 'three-globe') {
+      setInteractiveMode('globe');
+    }
+  }, [activeTab]);
 
   const sharedTaskHandledRef = useRef<string | null>(null);
   useEffect(() => {
@@ -408,18 +421,54 @@ const MainAppContent: React.FC = () => {
                   </button>
                   <button
                     onClick={() => {
-                      setActiveTab('three-globe');
+                      setActiveTab('game');
                       setInteractiveMode('game');
                     }}
-                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-semibold transition-colors"
+                    className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
                   >
-                    Task Rush Game →
+                    Gideon Dream League (Shabana FC) →
                   </button>
                   <button
                     onClick={() => setActiveTab('maps-explorer')}
                     className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-semibold transition-colors"
                   >
                     Google Maps Field Tasks →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document
+                        .getElementById('advertise-sponsors')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Megaphone className="w-3.5 h-3.5" />
+                    <span>Advertise With Me / Sponsors →</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document
+                        .getElementById('live-sports-betting')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Activity className="w-3.5 h-3.5" />
+                    <span>Live Sports &amp; Betting Updates →</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document
+                        .getElementById('earn-free-cash-referrals')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="px-3 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Banknote className="w-3.5 h-3.5" />
+                    <span>Earn Free Cash - Referral Links →</span>
                   </button>
                 </div>
               </div>
@@ -518,6 +567,15 @@ const MainAppContent: React.FC = () => {
                   onOpenPublisherHub={isOwner ? () => setPublisherModalOpen(true) : undefined}
                 />
 
+                {/* Advertise With Me / Sponsors Apply Here Section */}
+                <AdvertiseSponsorsSection />
+
+                {/* Live Sports & Betting Updates Section */}
+                <LiveSportsBettingSection />
+
+                {/* Earn Free Cash - My Referral Links Section */}
+                <EarnFreeCashReferralsSection />
+
                 {/* Public Platform Overview & SEO Landing Content */}
                 <PlatformOverviewLanding />
               </div>
@@ -601,23 +659,30 @@ const MainAppContent: React.FC = () => {
             </div>
           )}
 
-          {/* 6. THREE.JS 3D GLOBE & GAME */}
+          {/* 6. THREE.JS 3D GLOBE & GIDEON DREAM LEAGUE */}
           {(activeTab === 'three-globe' || activeTab === 'game') && (
-            <div className="bg-white/95 rounded-3xl p-6 md:p-8 shadow-xl border border-blue-300/30 text-slate-900 space-y-6">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+            <div className="bg-white/95 rounded-3xl p-3.5 sm:p-6 md:p-8 shadow-xl border border-blue-300/30 text-slate-900 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
                 <div>
-                  <h2 className="text-2xl font-bold text-slate-900">
-                    Interactive 3D Hub & Arcade
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                    {interactiveMode === 'game'
+                      ? 'Gideon Dream League — Shabana FC (Kericho)'
+                      : 'Interactive 3D Hub & Dream League'}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Explore the procedural Three.js 3D global telemetry Earth or play the 60fps Taskmaster Rush arcade game.
+                    {interactiveMode === 'game'
+                      ? 'Play 30-second football matches at Kericho Green Stadium with Shabana FC and earn League Coins.'
+                      : 'Explore the procedural Three.js 3D global telemetry Earth or play Gideon Dream League.'}
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5 p-1 bg-slate-200/70 rounded-xl">
+                <div className="flex items-center gap-1.5 p-1 bg-slate-200/70 rounded-xl self-start sm:self-auto">
                   <button
                     type="button"
-                    onClick={() => setInteractiveMode('globe')}
-                    className={`flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+                    onClick={() => {
+                      setInteractiveMode('globe');
+                      if (activeTab === 'game') setActiveTab('three-globe');
+                    }}
+                    className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                       interactiveMode === 'globe'
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -628,21 +693,24 @@ const MainAppContent: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setInteractiveMode('game')}
-                    className={`flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+                    onClick={() => {
+                      setInteractiveMode('game');
+                      if (activeTab !== 'game') setActiveTab('game');
+                    }}
+                    className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                       interactiveMode === 'game'
-                        ? 'bg-white text-slate-900 shadow-sm'
+                        ? 'bg-red-600 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     <Gamepad2 className="w-3.5 h-3.5" />
-                    <span>Task Rush Game</span>
+                    <span>Gideon Dream League</span>
                   </button>
                 </div>
               </div>
 
-              <Suspense fallback={<div className="p-8 text-center text-sm text-slate-500">Loading interactive 3D workspace...</div>}>
-                {interactiveMode === 'globe' ? <ThreeGlobeHub /> : <TaskRushGame />}
+              <Suspense fallback={<div className="p-8 text-center text-sm text-slate-500">Loading Shabana FC Dream League...</div>}>
+                {interactiveMode === 'globe' ? <ThreeGlobeHub /> : <DreamLeagueGame />}
               </Suspense>
             </div>
           )}
